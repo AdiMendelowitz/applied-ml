@@ -43,10 +43,9 @@ python -m pytest "Advanced CV & Efficient Models/code/segmentation/" -v
 | `unet.py` | U-Net building blocks and the full model |
 | `segmentation_loss.py` | Dice loss for the combined objective |
 | `train_unet.py` | Training script for the LGG MRI run |
-| `train_unet_carvana.ipynb`, `train-unet-carvana.log` | Carvana training notebook (Kaggle) and log |
+| `train_unet_carvana.ipynb` | Carvana training notebook (Kaggle) |
 | `evaluate_unet_carvana.ipynb` | Carvana evaluation notebook |
 | `test_unet.py` | 16 unit tests |
-| `u-net_paper.md` | Notes on the U-Net paper, with a section on the Mask R-CNN mask head |
 | `outputs/` | Evaluation results, prediction grids, metric histogram and training curves |
 
 Reference: Ronneberger, Fischer and Brox, "U-Net: Convolutional Networks for Biomedical Image Segmentation", MICCAI 2015 ([arXiv:1505.04597](https://arxiv.org/abs/1505.04597)).

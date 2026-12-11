@@ -120,22 +120,6 @@ Kaggle links and full training logs are in `ISIC2018_results.md`.
 
 ---
 
-## Notes
-
-| File | Content |
-|------|---------|
-| `../notes/mask_rcnn.md` | Mask R-CNN architecture and RoI Align derivation |
-| `../notes/mask_rcnn_paper.md` | Paper reading notes: He et al., ICCV 2017 |
-| `../notes/detr_paper.md` | Paper reading notes: Carion et al., ECCV 2020 |
-| `../notes/detr_hungarian.md` | Hungarian matching and bipartite assignment derivation |
-| `../notes/roialign_paper.md` | RoI Align implementation notes |
-| `../notes/deformable-detr.md` | Deformable DETR: deformable attention and training speedup |
-| `../notes/medical_imaging.md` | Medical imaging domain notes |
-| `../notes/skim_papers_background.md` | Background paper skims |
-| `hungarian_roi_align_walkthrough.md` | Step-by-step walkthrough of Hungarian matching and RoI Align |
-
----
-
 ## Usage
 
 ### Focal loss
