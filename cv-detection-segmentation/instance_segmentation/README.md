@@ -1,128 +1,87 @@
-# Instance segmentation, detection, and medical imaging
+# Instance segmentation and lesion analysis
 
-From-scratch implementations of core instance segmentation components, RoI
-Align, Hungarian matching loss, and a convolutional mask head, combined with
-fine-tuned Mask R-CNN and EfficientNet models for end-to-end dermoscopic
-lesion analysis on the ISIC 2018 challenge.
+From-scratch RoI Align, Hungarian matching loss, focal loss and a convolutional mask head, combined with fine-tuned Mask R-CNN and EfficientNet models for end-to-end dermoscopic lesion analysis on the ISIC 2018 challenge.
 
----
-
-## Modules
-
-| File | Description | Reference |
-|------|-------------|-----------|
-| `hungarian_loss.py` | Bipartite matching loss for set prediction: GIoU, L1 box regression, cross-entropy classification, scipy linear sum assignment | Carion et al., ECCV 2020 |
-| `roi_align.py` | RoI Align with bilinear interpolation, implemented from scratch in PyTorch | He et al., ICCV 2017 |
-| `mask_head.py` | Convolutional mask prediction head producing per-instance binary masks | He et al., ICCV 2017 |
-| `focal_loss.py` | Alpha-balanced multi-class focal loss; reduces exactly to weighted CE at gamma=0 | Lin et al., ICCV 2017 |
-| `isic_pipeline.py` | End-to-end lesion segmentation and classification pipeline chaining Mask R-CNN with EfficientNet | -- |
-
----
-
-## Installation
-
-```bash
-# From the repository root
-pip install -e .
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"lineColor": "#94a3b8", "fontSize": "14px", "primaryTextColor": "#1f2937", "edgeLabelBackground": "#ffffff"}}}%%
+flowchart LR
+    IN["dermoscopic image"] --> S["Mask R-CNN<br/>ResNet-50-FPN"]
+    S --> C["lesion crop<br/>224×224"]
+    C --> E["EfficientNet-B0"]
+    E --> OUT["7-class diagnosis"]
+    classDef io fill:#eef2ff,stroke:#a5b4fc,stroke-width:1px,color:#1f2937
+    classDef conv fill:#ecfdf5,stroke:#6ee7b7,stroke-width:1px,color:#1f2937
+    classDef pool fill:#f5f3ff,stroke:#c4b5fd,stroke-width:1px,color:#1f2937
+    classDef head fill:#fdf2f8,stroke:#f9a8d4,stroke-width:1px,color:#1f2937
+    class IN,OUT io
+    class S conv
+    class C pool
+    class E head
 ```
 
-Dependencies are specified in `pyproject.toml`. All GPU training was performed
-on Kaggle T4. Local scripts run on CPU.
-
----
-
-## Tests
-
-```bash
-pytest cv-detection-segmentation/instance_segmentation/ -v
-```
-
-42 tests pass across three test files covering Hungarian matching, RoI Align,
-mask head, and focal loss.
-
-| Test file | Tests | Coverage |
-|-----------|-------|----------|
-| `test_hungarian.py` | 17 | GIoU bounds, cost matrix, assignment optimality, set prediction loss |
-| `test_roi_align_mask_head.py` | 12 | Output shape, bilinear interpolation correctness, gradient flow |
-| `test_focal_loss.py` | 13 | CE equivalence at gamma=0, monotone down-weighting, input validation |
-
----
+| module | contents | reference |
+|:--|:--|:--|
+| `hungarian_loss.py` | bipartite matching loss for set prediction with GIoU, L1 box regression, cross-entropy and scipy linear sum assignment | Carion et al., ECCV 2020 |
+| `roi_align.py` | RoI Align with bilinear interpolation, from scratch in PyTorch | He et al., ICCV 2017 |
+| `mask_head.py` | convolutional head producing per-instance binary masks | He et al., ICCV 2017 |
+| `focal_loss.py` | alpha-balanced multi-class focal loss, exactly weighted CE at gamma=0 | Lin et al., ICCV 2017 |
+| `isic_pipeline.py` | lesion segmentation and classification, chaining Mask R-CNN with EfficientNet | |
 
 ## Results
 
-Full experimental logs, per-class recall tables, training curves, and analysis
-are in `ISIC2018_results.md`.
+Full logs, per-class recall tables, training curves and analysis are in [`ISIC2018_results.md`](ISIC2018_results.md).
 
-### Task 1: lesion segmentation (Mask R-CNN, ResNet-50-FPN)
+Lesion segmentation (Task 1) uses Mask R-CNN with a ResNet-50-FPN, trained on 2,594 images of ISIC 2018 Task 1 (`tschandl/isic2018-challenge-task1-data-segmentation`) with an 80/20 random split, 512 x 512 input and horizontal flip as the only augmentation.
 
-Trained on ISIC 2018 Task 1 (`tschandl/isic2018-challenge-task1-data-segmentation`),
-2,594 images, 80/20 random split, 512 x 512 input, horizontal flip augmentation only.
-
-| Method | Thresholded Jaccard (T=0.65) |
-|--------|------------------------------|
+| method | thresholded Jaccard (T=0.65) |
+|:--|--:|
 | ISIC 2018 challenge winner | 0.802 |
-| This work (Run 5, best) | 0.7822 |
-| Estimated variance across runs | 0.780 +/- 0.003 |
+| best run (Run 5) | 0.7822 |
+| estimated across runs | 0.780 +/- 0.003 |
 
-### Task 3: disease classification (EfficientNet-B0/B3)
+Disease classification (Task 3) trains EfficientNet on HAM10000 (`kmader/skin-cancer-mnist-ham10000`), 7 classes, with a lesion-level stratified 80/20 split on `lesion_id`, 224 x 224 input, progressive unfreezing, CosineAnnealingLR and albumentations augmentation. The primary metric is balanced accuracy, the mean per-class recall.
 
-Trained on HAM10000 (`kmader/skin-cancer-mnist-ham10000`), 7-class
-classification, lesion-level stratified 80/20 split on `lesion_id`, 224 x 224
-input, progressive unfreezing, CosineAnnealingLR, albumentations augmentation.
-Primary metric: balanced accuracy (mean per-class recall).
+| model | balanced accuracy | MEL recall |
+|:--|--:|--:|
+| ISIC 2018 challenge winner | 0.885 | |
+| B0, weighted CE (Run 5) | 0.7457 | 0.624 |
+| B0, focal loss gamma=2.0 (Run 6) | 0.7376 | 0.592 |
+| B3, weighted CE (Run 7) | 0.7498 | 0.505 |
 
-| Model | Balanced Accuracy | MEL Recall | Params |
-|-------|------------------|------------|--------|
-| ISIC 2018 challenge winner | 0.885 | -- | -- |
-| EfficientNet-B0, weighted CE (Run 5) | 0.7457 | 0.624 | 4,016,515 |
-| EfficientNet-B0, focal loss gamma=2.0 (Run 6) | 0.7376 | 0.592 | 4,016,515 |
-| EfficientNet-B3, weighted CE (Run 7) | 0.7498 | 0.505 | 10,706,991 |
+B0 has 4,016,515 parameters and B3 10,706,991. All results are validation estimates on a single random split. Identical configurations vary by about 2pp between runs, driven by the stochastic lesion-level split.
 
-All results are validation set estimates on a single random split. Run-to-run
-variance on identical configurations is approximately 2pp, driven by the
-stochastic lesion-level split rather than configuration sensitivity.
+The end-to-end pipeline chains the Task 1 Mask R-CNN with the Run 5 EfficientNet-B0 and was evaluated on 50 HAM10000 validation images. Task 1 and HAM10000 use disjoint ISIC image ID ranges, so there is no Jaccard ground truth and segmentation is judged by eye.
 
-### End-to-end pipeline
+| metric | value |
+|:--|--:|
+| detection failures | 0 / 50 (0.0%) |
+| classification failures given detection | 15 / 50 (30.0%) |
+| full pipeline success | 35 / 50 (70.0%) |
+| pipeline balanced accuracy | 0.5219 |
+| standalone classifier (Run 5) | 0.7457 |
 
-Mask R-CNN (Task 1 checkpoint) chained with EfficientNet-B0 Run 5 (Task 3
-checkpoint), evaluated on 50 HAM10000 validation images. Jaccard ground truth
-is not available because the Task 1 and HAM10000 datasets use disjoint ISIC
-image ID ranges; segmentation quality is assessed qualitatively.
-
-| Metric | Value |
-|--------|-------|
-| Images evaluated | 50 |
-| Detection failures | 0 / 50 (0.0%) |
-| Classification failures given detection | 15 / 50 (30.0%) |
-| Full pipeline success | 35 / 50 (70.0%) |
-| Pipeline balanced accuracy | 0.5219 |
-| Standalone classifier balanced accuracy (Run 5) | 0.7457 |
-
-The 22pp gap between pipeline and standalone classification accuracy reflects
-the distribution shift introduced by crop-based classification: EfficientNet-B0
-was trained on full resized images and receives a tightly cropped region in
-the pipeline, losing the spatial context it relies on.
+The 22pp gap between the pipeline and the standalone classifier comes from the shift to crop-based input. EfficientNet-B0 was trained on full resized images and in the pipeline receives a tight crop, losing the context it relies on.
 
 ![Pipeline outputs](outputs/pipeline/pipeline_outputs.png)
 
----
-
 ## Notebooks
 
-| Notebook | Description |
-|----------|-------------|
-| `isic2018-task1-segmentation.ipynb` | Mask R-CNN training, evaluation, and qualitative analysis on ISIC 2018 Task 1 |
-| `isic2018-task3-classification.ipynb` | EfficientNet training, focal loss and B3 experiments, confusion matrix, per-class F1 |
-| `isic_pipeline.ipynb` | End-to-end pipeline evaluation and failure case analysis on 50 HAM10000 images |
+`isic2018-task1-segmentation.ipynb` trains and evaluates Mask R-CNN on Task 1. `isic2018-task3-classification.ipynb` covers EfficientNet training, the focal loss and B3 experiments, the confusion matrix and per-class F1. `isic_pipeline.ipynb` evaluates the pipeline and its failure cases on 50 HAM10000 images. Notebooks are committed without outputs (`nbstripout`), and the Kaggle links and full training logs are in `ISIC2018_results.md`.
 
-All notebooks are stripped of output cells before committing (`nbstripout`).
-Kaggle links and full training logs are in `ISIC2018_results.md`.
+## Setup and tests
 
----
+Setup is in the root README. GPU training ran on a Kaggle T4, and the local scripts run on CPU. `pytest cv-detection-segmentation/instance_segmentation/ -v` runs 42 tests across three files.
 
-## Usage
+| test file | tests | covers |
+|:--|--:|:--|
+| `test_hungarian.py` | 17 | GIoU bounds, cost matrix, assignment optimality, set prediction loss |
+| `test_roi_align_mask_head.py` | 12 | output shape, bilinear interpolation, gradient flow |
+| `test_focal_loss.py` | 13 | CE equivalence at gamma=0, monotone down-weighting, input validation |
 
-### Focal loss
+<details>
+<summary>Usage examples</summary>
+
+Focal loss
 
 ```python
 import torch
@@ -135,7 +94,7 @@ alpha   = torch.tensor([1.5, 1.2, 0.8, 3.0, 1.1, 0.5, 4.0])  # per-class weights
 loss = focal_loss(logits, targets, alpha, gamma=2.0)
 ```
 
-### Hungarian matching loss
+Hungarian matching loss
 
 ```python
 import torch
@@ -154,7 +113,7 @@ losses = criterion(pred_logits, pred_boxes, targets)
 # losses: {"loss_ce": tensor, "loss_bbox": tensor, "loss_giou": tensor}
 ```
 
-### RoI Align
+RoI Align
 
 ```python
 import torch
@@ -168,7 +127,7 @@ boxes       = torch.tensor([[0, 10., 10., 50., 50.]])           # (N, 5): batch_
 features = roi_align(feature_map, boxes)                        # (N, 256, 7, 7)
 ```
 
-### End-to-end pipeline
+End-to-end pipeline
 
 ```python
 import torch
@@ -191,7 +150,7 @@ print(result.class_probabilities)  # softmax probabilities, shape (C,)
 print(result.detection_failed)     # True if Mask R-CNN found no lesion
 ```
 
----
+</details>
 
 ## References
 

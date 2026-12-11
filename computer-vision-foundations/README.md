@@ -65,7 +65,7 @@ The network first learns a synthetic line-pattern task (100.00% test accuracy af
 
 ![ResNet-18 per-class accuracy on CIFAR-10](code/pytorch_cnn/resnet_per_class.png)
 
-## Vision Transformer (ViT-Tiny)
+## Vision transformer (ViT-Tiny)
 
 [`vision_transformers/`](code/vision_transformers/README.md) follows the DeiT-Tiny configuration (Touvron et al., 2021) with Pre-LN blocks and `F.scaled_dot_product_attention` for Flash Attention. A 32×32 image becomes 64 patch tokens of 4×4 plus a CLS token, passed through 12 layers of width 192 with 3 heads and an MLP ratio of 4.0, for 5.36M parameters in all.
 
@@ -85,7 +85,7 @@ It reaches 86.70% after 100 epochs on a Kaggle T4, 6.7 points below ResNet-18 wi
 
 ## Self-supervised learning with SimCLR
 
-[`self_supervised_learning/`](code/self_supervised_learning/README.md) implements SimCLR (Chen et al., 2020). The encoder is pretrained with no labels, and a linear classifier on its frozen features then measures how good the representation is. The model is a ResNet-18 encoder with a two-layer MLP projection head (512→512→128), trained with NT-Xent loss at τ=0.5 on two random views of each image (RandomResizedCrop, ColorJitter, GaussianBlur, RandomHorizontalFlip, RandomGrayscale).
+[`self_supervised_learning/`](code/self_supervised_learning/README.md) implements SimCLR (Chen et al., 2020). The encoder is pretrained with no labels, and a linear classifier on its frozen features then measures how good the representation is. The model is a ResNet-18 encoder with a two-layer MLP projection head (512→512→512, as configured in `train_simclr.py`), trained with NT-Xent loss at τ=0.5 on two random views of each image (RandomResizedCrop, ColorJitter, GaussianBlur, RandomHorizontalFlip, RandomGrayscale).
 
 After 100 pretraining epochs at batch size 256 with Adam and cosine annealing, and 90 epochs of linear evaluation, it reaches 68.23% on CIFAR-10 trained on a CPU. The original paper trains a ResNet-50 at batch size 4096 for 1000 epochs on TPUs and reports far higher accuracy, so this figure reflects a ResNet-18 on a much smaller budget.
 

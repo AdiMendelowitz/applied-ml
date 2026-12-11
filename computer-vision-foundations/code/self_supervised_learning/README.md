@@ -1,19 +1,8 @@
-# SimCLR: self-supervised visual representation learning
+# SimCLR on CIFAR-10
 
-PyTorch implementation of **SimCLR** (Chen et al., 2020), trained and evaluated on CIFAR-10. 
+A PyTorch implementation of SimCLR ([Chen, Kornblith, Norouzi and Hinton, ICML 2020](https://arxiv.org/abs/2002.05709)), pretrained without labels on CIFAR-10 and scored by linear evaluation at 68.23%.
 
-> **Paper:** [A Simple Framework for Contrastive Learning of Visual Representations](https://arxiv.org/abs/2002.05709)  
-> Chen, Kornblith, Norouzi, Hinton, ICML 2020
-
----
-
-## Overview
-
-Self-supervised learning addresses one of the most persistent bottlenecks in production computer vision: the cost and scarcity of labelled data. SimCLR learns rich visual representations from *unlabelled* images by maximising agreement between differently augmented views of the same image in a learned embedding space. A linear classifier trained on top of the frozen encoder, without any fine-tuning of the backbone, serves as the standard measure of representation quality.
-
-This implementation reproduces the core SimCLR pipeline end-to-end: the encoder, the non-linear projection head, the NT-Xent contrastive loss, the cosine learning rate schedule, and the linear evaluation protocol described in Appendix B.9 of the original paper.
-
----
+SimCLR learns visual representations from unlabelled images by pulling together two differently augmented views of the same image in an embedding space. A linear classifier trained on the frozen encoder, with no fine-tuning of the backbone, is the standard measure of representation quality. This implementation covers the encoder, the non-linear projection head, the NT-Xent loss, the cosine learning-rate schedule and the linear evaluation protocol of the paper's Appendix B.9.
 
 ## Architecture
 
@@ -41,73 +30,58 @@ flowchart LR
     class G,L head
 ```
 
-**Encoder, `f(·)`:** ResNet-18 with the final classification head removed, producing 512-dimensional representations. Weights are shared across both augmented views.
+The encoder `f(·)` is ResNet-18 with its classification head removed, giving 512-dimensional representations, and its weights are shared across both views. The projection head `g(·)` is a two-layer MLP (Linear, BN, ReLU, Linear) that maps encoder output to the contrastive space. It is discarded after pretraining and only the encoder is kept, so the encoder is never optimised directly for the contrastive objective, a choice the authors show matters.
 
-**Projection Head, `g(·)`:** A 2-layer MLP (Linear → BN → ReLU → Linear) mapping encoder output to the contrastive embedding space. The projection head is discarded entirely after pretraining; only the encoder is retained for downstream use. This design choice, shown by the authors to be critical, means the encoder is never directly optimised for the contrastive objective. It learns representations that are useful *beyond* the pretraining task.
+Each view gets an independent random resized crop, colour jitter (strength s=0.5), random greyscale, Gaussian blur and random horizontal flip. The composition of these transforms decides which invariances the encoder learns, and the ablation below measures each one.
 
-**Augmentation Pipeline:** Random resized crop, colour jitter (strength s=0.5), random greyscale, Gaussian blur, and random horizontal flip, applied independently to each view. Augmentation is the most consequential design decision in SimCLR; the choice and composition of transforms directly determines what invariances the encoder learns.
-
-**Loss, NT-Xent:** The normalised temperature-scaled cross-entropy loss treats each sample's other augmented view as its sole positive and all other 2(N−1) views in the batch as negatives. Temperature τ=0.5 was used as the training and ablation baseline. The paper's reported optimal is τ=0.1, which this implementation's own temperature sweep confirms (62.7% vs 60.1%).
-
----
+NT-Xent, the normalised temperature-scaled cross-entropy, treats each sample's other view as its only positive and the other 2(N−1) views in the batch as negatives. Pretraining and the ablation baseline use τ=0.5. The paper's best value is τ=0.1, and this implementation's own sweep agrees (62.7% against 60.1%).
 
 ## Training
 
-Pretraining was performed on the full CIFAR-10 training set (50,000 unlabelled images) for 100 epochs on CPU using a cosine annealing learning rate schedule.
+Pretraining ran on all 50,000 CIFAR-10 training images, unlabelled, for 100 epochs on CPU.
 
-| Hyperparameter | Value |
-|---|---|
-| Encoder | ResNet-18 |
-| Projection dim | 512 |
-| Batch size | 256 |
-| Epochs | 100 |
-| Optimiser | Adam |
-| Learning rate | 3e-4 |
-| Temperature (τ) | 0.5 |
-| LR schedule | Cosine annealing |
+| setting | value |
+|:--|:--|
+| encoder | ResNet-18 |
+| projection dim | 512 |
+| batch size | 256 |
+| optimiser | Adam, lr 3e-4, cosine annealing |
+| temperature τ | 0.5 |
 
-![Training Loss Curve](plots/pretrain_loss_curve.png)
+![Training loss curve](plots/pretrain_loss_curve.png)
 
-The loss exhibits the expected behaviour: rapid initial descent as the encoder learns coarse structure, followed by a slower refinement phase. The plateau observed after epoch 75 is consistent with the cosine schedule approaching its minimum learning rate, and is not indicative of overfitting. Contrastive loss has no such notion in the conventional sense.
-
----
+The loss falls fast while the encoder learns coarse structure and then refines slowly. The plateau after epoch 75 matches the cosine schedule nearing its minimum learning rate.
 
 ## Linear evaluation
 
-Following the standard protocol (Chen et al., Appendix B.9), the encoder is frozen after pretraining and a single `nn.Linear(512, 10)` layer is trained on labelled CIFAR-10 for 90 epochs using SGD with Nesterov momentum and no weight decay. No encoder gradients are computed during this stage.
+Following Appendix B.9, the encoder is frozen and a single `nn.Linear(512, 10)` is trained on labelled CIFAR-10 for 90 epochs with SGD, Nesterov momentum and no weight decay. The linear layer can only separate what the encoder already distinguishes, so a high score here reflects the representation itself.
 
-This evaluation is deliberately conservative. The linear classifier has no capacity to compensate for weak representations. It can only linearly separate what the encoder has already learned to distinguish. A high linear evaluation accuracy is therefore a strong signal that the learned representations are semantically meaningful and well-structured.
+| model | accuracy |
+|:--|--:|
+| SimCLR linear evaluation | 68.23% |
+| supervised ResNet-18 from this project | 93.43% |
+| chance, 10 classes | 10% |
 
-| Stage | Accuracy |
-|---|---|
-| **SimCLR Linear Eval (this implementation)** | **68.23%** |
-| Supervised ResNet-18 baseline (trained in this project) | 93.43% |
-| Chance level, 10 classes | 10% |
+Chen et al. report above 93% with a ResNet-50 pretrained for 1,000 epochs at batch size 4,096. This run uses a ResNet-18, batch size 256 and 100 epochs on CPU, so the gap measures the smaller budget and says little about the implementation. NT-Xent depends on the number of negatives, 254 per positive pair here against 4,094 at the paper's default, and the paper's own ablations show accuracy rising with batch size and training length. The temperature sweep adds a second cause, since pretraining used τ=0.5 and τ=0.1 scored higher.
 
----
+The useful comparison with the supervised baseline is how much of its ceiling comes back without labels. The run recovers about 70% of the distance from chance to the supervised result.
 
 ## Representation analysis
 
-### t-SNE of encoder features
+| t-SNE of encoder features | nearest-neighbour retrieval |
+|:--:|:--:|
+| ![t-SNE embeddings](plots/tsne_embeddings.png) | ![Nearest neighbours](plots/nearest_neighbours.png) |
 
-![t-SNE Embeddings](plots/tsne_embeddings.png)
+Without labels in pretraining, the encoder places distinct classes in distinct regions. Vehicles (automobile, truck) cluster bottom-left, ships lower-left and horses at the top. Cat, dog and deer overlap in the centre, since they share fine animal texture that is hard to separate at CIFAR-10 resolution after 100 epochs.
 
-Without a single label during pretraining, the encoder has learned to separate semantically distinct classes into distinct regions of the embedding space. Vehicles (automobile, truck) cluster in the bottom-left, ships in the lower-left, and horses at the top. The overlap between cat, dog, and deer in the centre is expected. These classes share fine-grained animal texture features that are difficult to disentangle at CIFAR-10 resolution with 100 epochs of pretraining.
+The retrieval panel shows, for each query (red border), its five nearest images by cosine similarity in the frozen space, with no classifier involved. The airplane row gets 3 of 5 right, and both misses are ships on the same blue sky or water background, so the encoder uses visual context to organise images. The automobile misses, which retrieve dogs, come from a query with unusual framing.
 
-### Nearest-neighbour retrieval
+![Label fraction accuracy](plots/label_fraction_accuracy.png)
 
-![Nearest Neighbours](plots/nearest_neighbours.png)
+Linear evaluation at each label fraction uses 30 training epochs per run. With 500 labels (1%) the frozen encoder reaches 61.6%, against roughly 20 to 30% for a randomly initialised encoder at the same budget. From 10% to 100% of labels the curve is nearly flat (66.7% to 69.2%), so encoder quality is the bottleneck and more classifier data adds little.
 
-Cosine nearest-neighbour retrieval in the frozen embedding space. Each row shows a query image (red border) alongside its 5 most similar images by cosine similarity, with no classifier involved. The airplane row is particularly strong: 3/5 correct, and both misses are ships sharing the same blue-sky/water background context, demonstrating that the encoder has learned visual context as an organising principle. The automobile misses (retrieving dogs) reflect a query image with unusual framing, not a systematic failure of the representations.
-
-### Label efficiency
-
-![Label Fraction Accuracy](plots/label_fraction_accuracy.png)
-
-Linear evaluation accuracy across a range of labelled data fractions, using only 30 training epochs per run. With just 500 labelled samples (1% of the data), the frozen encoder achieves 61.6%, compared to approximately 20 to 30% for a randomly initialised encoder at the same label budget. The near-flat slope from 10% to 100% labels (66.7% → 69.2%) indicates the representations are already saturated: the bottleneck is encoder quality, not classifier data.
-
-| Labeled samples | Fraction | Accuracy |
-|---|---|---|
+| labelled samples | fraction | accuracy |
+|--:|--:|--:|
 | 500 | 1% | 61.6% |
 | 2,500 | 5% | 65.6% |
 | 5,000 | 10% | 66.7% |
@@ -115,121 +89,66 @@ Linear evaluation accuracy across a range of labelled data fractions, using only
 | 25,000 | 50% | 68.7% |
 | 50,000 | 100% | 69.2% |
 
----
-
-## Comparison with the original paper
-
-Chen et al. (2020) report CIFAR-10 linear evaluation above 93% with a ResNet-50 encoder pretrained for 1,000 epochs (Appendix B.9). This run uses a ResNet-18 encoder, a batch size of 256 and 100 epochs on CPU, and reaches **68.23%**. The two settings differ in encoder, batch size and training length, so the gap measures the reduced budget and says little about the implementation.
-
-The NT-Xent loss depends on the number of negatives per batch. At batch size 256 each positive pair is contrasted against 254 negatives, where the paper's default of 4,096 gives 4,094, and the paper's own ablations show accuracy rising with batch size and with training length. The temperature sweep below adds a second cause, since τ=0.5 was used for pretraining and τ=0.1 scored higher in the ablation.
-
-The 25-point gap between the SimCLR linear evaluation (68.23%) and the supervised ResNet-18 baseline (93.43%) is expected and not a shortcoming of this implementation. The appropriate comparison is not supervised accuracy, but rather how much of the supervised ceiling is recovered without any labels during pretraining. Here, about 70% of the distance from chance level to the supervised result is recovered.
-
----
-
 ## Augmentation ablation
 
-To quantify the contribution of each augmentation component, six conditions were evaluated: a full-pipeline baseline and five leave-one-out variants. Each condition was pretrained for 50 epochs (batch size 512, T4 GPU) and evaluated with 40 epochs of linear evaluation.
+Six conditions, the full pipeline and five leave-one-out variants, each pretrained for 50 epochs (batch size 512, T4 GPU) and scored with 40 epochs of linear evaluation.
 
-![Augmentation Ablation](plots/augmentation_ablation.png)
+![Augmentation ablation](plots/augmentation_ablation.png)
 
-| Condition | Accuracy | Δ vs Baseline |
-|---|---|---|
-| All augmentations (baseline) | 60.1% | - |
-| Remove crop | 38.2% | −21.9pp |
-| Remove colour jitter | 55.4% | −4.7pp |
-| Remove greyscale | 55.7% | −4.4pp |
-| Remove Gaussian blur | 60.2% | +0.1pp |
-| Remove flip | 62.3% | +2.2pp |
+| condition | accuracy | change |
+|:--|--:|--:|
+| all augmentations | 60.1% | |
+| without crop | 38.2% | −21.9pp |
+| without colour jitter | 55.4% | −4.7pp |
+| without greyscale | 55.7% | −4.4pp |
+| without Gaussian blur | 60.2% | +0.1pp |
+| without flip | 62.3% | +2.2pp |
 
-### Temperature sensitivity
+RandomResizedCrop matters most by a wide margin, and removing it costs 21.9 points, in line with the paper. Treating different crops of one image as equivalent creates the hardest and most informative positive pairs, and without crop the two views share nearly all their spatial content, so the contrastive signal collapses.
 
-![Temperature Ablation](plots/temperature_ablation.png)
+Colour jitter (−4.7pp) and greyscale (−4.4pp) build colour invariance, and without them the encoder can use colour as a shortcut for structure. Gaussian blur (+0.1pp) and flip (+2.2pp) have negligible or slightly positive effects at this scale. At 32×32 the blur kernel removes most of the detail in a CIFAR image, and left-right symmetry is already common in the dataset, which fits the general pattern that augmentation schedules tuned for large images are too aggressive for small-image benchmarks.
 
-| Temperature τ | Accuracy | Δ vs ablation baseline (τ=0.5) |
-|---|---|---|
+## Temperature sensitivity
+
+![Temperature ablation](plots/temperature_ablation.png)
+
+| τ | accuracy | change from τ=0.5 |
+|--:|--:|--:|
 | 0.1 | 62.7% | +2.6pp |
 | 0.3 | 61.6% | +1.5pp |
-| **0.5 (ablation baseline)** | **60.1%** | - |
+| 0.5 | 60.1% | |
 | 0.7 | 60.3% | +0.2pp |
 | 1.0 | 58.7% | −1.4pp |
 
-Lower temperatures outperform the ablation baseline on CIFAR-10 at this scale. τ=0.1 produces the best result (62.7%), and performance degrades monotonically as temperature increases beyond 0.5. The overall range is modest, 4pp across the full sweep, indicating relatively low sensitivity compared to augmentation choice.
+τ=0.1 scores best at 62.7%, and the whole sweep spans about 4 points, small beside the effect of augmentation choice. The τ=0.5 used in pretraining was set for stable training with Adam at a small batch size. With 254 negatives against 4,094, a lower temperature sharpens the gradients enough for the encoder to tell hard negatives apart, which fits analyses of NT-Xent in which the best temperature tracks the expected cosine similarity of negative pairs, itself a function of batch size and dataset.
 
-This diverges from τ=0.5 used during pretraining, which was calibrated for stable training with Adam at small batch size rather than for peak linear evaluation accuracy. At smaller batch sizes, the negative pool is shallower (254 negatives vs 4,094), so a lower temperature is needed to produce sharp enough gradients for the encoder to discriminate between hard negatives. This is consistent with theoretical analysis of NT-Xent showing that optimal temperature scales with the expected cosine similarity of negative pairs, which in turn depends on batch size and dataset complexity.
+## Engineering notes
 
-### Augmentation contributions
-
-**RandomResizedCrop is the single most important augmentation by a large margin**. Its removal drops accuracy by 21.9 percentage points. This is consistent with the original paper's findings and with the theoretical role of crop in SimCLR: by forcing the encoder to recognise different spatial crops of the same image as equivalent, it creates the hardest and most informative positive pairs. Without crop, the two views are nearly identical in spatial content and the contrastive signal collapses.
-
-Colour jitter (−4.7pp) and greyscale (−4.4pp) contribute meaningfully by creating colour invariance in the learned representations. Without them, the encoder can exploit colour as a shortcut rather than learning structural features.
-
-Gaussian blur and random flip have negligible or marginally positive effects at this scale (+0.1pp and +2.2pp respectively). Gaussian blur at 32×32 resolution uses a kernel that blurs the majority of spatial detail in small CIFAR images, destroying more discriminative signal than it creates invariance. Similarly, horizontal flip is a weaker augmentation at 32×32 where left-right symmetry is already pervasive in the dataset. Both effects are consistent with the general pattern that augmentation schedules calibrated for large-resolution datasets can be over-aggressive for small-image benchmarks.
-
----
-
-## Repository structure
-
-```
-self_supervised_learning/
-├── simclr.py                   # SimCLR model: encoder, projection head, NT-Xent loss
-├── train_simclr.py             # Pretraining pipeline with checkpointing and logging
-├── linear_eval.py              # Frozen-encoder linear evaluation protocol
-├── analysis.py                 # Representation analysis: t-SNE, retrieval, label efficiency
-├── simclr_ablations.ipynb      # Augmentation and temperature ablation study (Kaggle T4)
-├── checkpoints/
-│   └── simclr/
-│       ├── simclr_epoch100.pt      # Final pretrained checkpoint
-│       └── linear_eval_results.pt  # Linear evaluation results
-└── plots/
-    ├── pretrain_loss_curve.png
-    ├── tsne_embeddings.png
-    ├── nearest_neighbours.png
-    ├── label_fraction_accuracy.png
-    ├── augmentation_ablation.png
-    └── temperature_ablation.png
-```
-
----
+Linear evaluation extracts all 50,000 training and 10,000 test features once and caches them in memory, which cuts its wall time by about 15× with no effect on results, since the encoder is frozen. Checkpoints are saved every 10 epochs with the epoch in the filename and store the model and optimiser state, epoch and loss, so training resumes exactly. Default paths resolve relative to `__file__` with `pathlib.Path`, so the scripts run from any working directory. The linear evaluation script loads the full SimCLR model, keeps the encoder and discards the projection head, as the paper's protocol requires.
 
 ## Usage
 
-**Pretraining:**
+Setup is in the root README. Checkpoints are written to `checkpoints/simclr/` and are not committed.
+
+<details>
+<summary>Commands and files</summary>
+
 ```bash
 python train_simclr.py
-```
-
-**Linear evaluation:**
-```bash
 python linear_eval.py --checkpoint checkpoints/simclr/simclr_epoch100.pt
-```
-
-**Representation analysis:**
-```bash
 python analysis.py --checkpoint checkpoints/simclr/simclr_epoch100.pt
 ```
 
-**Requirements:**
-```
-torch>=2.0.0
-torchvision>=0.15.0
-scikit-learn>=1.4.0
-matplotlib>=3.7.0
-```
+| file | contents |
+|:--|:--|
+| `simclr.py` | encoder, projection head and NT-Xent loss |
+| `train_simclr.py` | pretraining with checkpointing and logging |
+| `linear_eval.py` | frozen-encoder linear evaluation |
+| `analysis.py` | t-SNE, retrieval and label efficiency |
+| `simclr_ablations.ipynb` | augmentation and temperature ablations (Kaggle T4) |
+| `plots/` | the figures on this page |
 
----
-
-## Key engineering decisions
-
-**Feature pre-extraction.** Rather than running the frozen encoder on every batch during linear evaluation, all 50,000 training features and 10,000 test features are extracted once and cached in memory. This reduces linear evaluation wall time by approximately 15× with no effect on results, since the encoder never changes during this stage.
-
-**Checkpoint hygiene.** Checkpoints are saved every 10 epochs with epoch number in the filename, preserving the full training history. Each checkpoint stores the complete model state dict, optimiser state, epoch number, and loss, enabling exact training resumption.
-
-**Path resolution.** All default file paths are resolved relative to `__file__` using `pathlib.Path`, ensuring the scripts run correctly from any working directory without hardcoded machine-specific paths.
-
-**Encoder isolation.** The linear evaluation script loads the full SimCLR model (encoder + projection head) from the checkpoint, extracts only the encoder, and discards the projection head, matching the paper's protocol precisely. The projection head is never exposed to the downstream evaluation.
-
----
+</details>
 
 ## Reference
 

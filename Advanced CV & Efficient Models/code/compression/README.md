@@ -1,42 +1,25 @@
 # Model compression
 
-Three compression techniques applied to a ResNet-18 baseline (93.43% top-1, 11.17M
-parameters, 42.70MB) trained from scratch on CIFAR-10. All benchmarks run on CPU.
-Latency is single-sample median over 100 runs.
+Three compression techniques applied to a ResNet-18 trained from scratch on CIFAR-10 (93.43% top-1, 11.17M parameters, 42.70 MB). Every benchmark runs on a CPU, and latency is the single-sample median over 100 runs.
 
----
+| Method | Params | Size | Latency | Top-1 |
+|:--|--:|--:|--:|--:|
+| ResNet-18, FP32 baseline | 11.17M | 42.70 MB | 9.47 ms | 93.43% |
+| Static INT8 (PTQ) | 11.17M | 10.80 MB | 6.21 ms | 93.44% |
+| Dynamic INT8 | 11.17M | 42.69 MB | 18.80 ms | 93.44% |
+| 40% L1 unstructured pruning | 11.17M | 42.70 MB | 9.47 ms | 93.27% |
+| SmallCNN, distilled | 0.17M | 0.65 MB | 0.86 ms | 78.33% |
+| SmallCNN, CE baseline | 0.17M | 0.65 MB | 0.84 ms | 78.97% |
 
-## Files
-
-| File | Description |
-|---|---|
-| `distillation.py` | SmallCNN student, distillation loss, build_student factory |
-| `train_distillation.py` | Training script: distillation and CE baseline modes |
-| `quantization.py` | Dynamic and static INT8 post-training quantisation |
-| `inference_benchmark.py` | Teacher vs student latency and accuracy benchmark |
-| `visualize_soft_targets.py` | Soft target distributions at T=1, 2, 4, 8 |
-| `distillation-kaggle.ipynb` | Distillation training notebook (Kaggle T4) |
-| `pruning_kaggle.ipynb` | L1 unstructured pruning notebook (Kaggle T4) |
-
----
+Static PTQ is the most practical choice for this architecture, with 3.95x less memory, a 1.52x speedup, no loss of accuracy and no retraining. Distillation cuts parameters 65.6x and latency 14.4x at a cost of 15.10 points, and at this compression ratio it does no better than training the student on labels alone. Distillation yields a different architecture, so its rows do not compare directly with the quantisation and pruning rows, which all keep the ResNet-18 weights. Pruning leaves latency at the baseline because unstructured sparsity gives no CPU speedup without sparse kernels.
 
 ## Knowledge distillation
 
-**Reference:** Hinton, G., Vinyals, O., and Dean, J. Distilling the Knowledge in a Neural
-Network. arXiv:1503.02531. https://arxiv.org/abs/1503.02531
-
-A SmallCNN student (170K parameters) was trained to match the output distribution of the
-ResNet-18 teacher using the combined KD and cross-entropy loss:
+A SmallCNN student with 170,378 parameters, 65.6x fewer than the teacher and with no skip connections, learns to match the ResNet-18 teacher's output distribution (Hinton, Vinyals and Dean, [arXiv:1503.02531](https://arxiv.org/abs/1503.02531)). The loss combines the soft-target KL term with cross-entropy, where `z_s` and `z_t` are the student and teacher logits, `T` the temperature and `alpha` the weight of the KL term. The `T^2` factor rescales the gradients so that `alpha` behaves the same at every temperature.
 
 ```
 L = alpha * T^2 * KL(softmax(z_t/T) || softmax(z_s/T)) + (1 - alpha) * CE(z_s, y)
 ```
-
-where `z_s` and `z_t` are student and teacher logits, `T` is temperature, and `alpha`
-weights the soft-target KL term. The `T^2` factor rescales gradient magnitudes to keep
-`alpha` a stable hyperparameter across temperature values.
-
-### Student architecture: SmallCNN
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"lineColor": "#94a3b8", "fontSize": "14px", "primaryTextColor": "#1f2937", "edgeLabelBackground": "#ffffff"}}}%%
@@ -50,12 +33,21 @@ flowchart LR
     class L head
 ```
 
-170,378 parameters. 65.6x smaller than the ResNet-18 teacher. No skip connections.
+| Model | Params | Size | Latency | Top-1 |
+|:--|--:|--:|--:|--:|
+| ResNet-18, teacher | 11,173,962 | 42.63 MB | 12.44 ms | 93.43% |
+| SmallCNN, distilled | 170,378 | 0.65 MB | 0.86 ms | 78.33% |
+| SmallCNN, CE baseline | 170,378 | 0.65 MB | 0.84 ms | 78.97% |
 
-### Hyperparameters
+The CE-only baseline beats the distilled student by 0.64 points with these hyperparameters, which fits the capacity-gap view. At 65x compression the student's capacity is the binding constraint, and with `alpha=0.3` the KL term adds noise to the dominant CE signal that the extra inter-class information in the soft targets does not offset. A larger student or a higher `alpha` would be expected to move the gap in distillation's favour.
+
+[`visualize_soft_targets.py`](visualize_soft_targets.py) plots the teacher's softmax at T = 1, 2, 4 and 8. At T=1 the correct class takes almost all the probability. At T=4 the similarity between classes shows, with a cat sample giving real weight to dog and deer and a ship sample spreading towards airplane and truck. At T=8 the distribution nears uniform and the class signal fades, which is why T=4 is the operating temperature.
+
+<details>
+<summary>Hyperparameters and commands</summary>
 
 | Parameter | Value |
-|---|---|
+|:--|:--|
 | Temperature T | 4.0 |
 | KL weight alpha | 0.3 |
 | CE weight (1 - alpha) | 0.7 |
@@ -64,167 +56,68 @@ flowchart LR
 | Optimiser | Adam (lr=1e-3) |
 | Scheduler | CosineAnnealingLR |
 
-### Results
-
-| Model | Parameters | Size (MB) | Latency (ms) | Top-1 (%) |
-|---|---|---|---|---|
-| ResNet-18 (teacher) | 11,173,962 | 42.63 | 12.44 | 93.43 |
-| SmallCNN (distilled) | 170,378 | 0.65 | 0.86 | 78.33 |
-| SmallCNN (CE baseline) | 170,378 | 0.65 | 0.84 | 78.97 |
-
-The distilled student achieves 65.6x parameter reduction and 14.4x speedup at a 15.10pp
-accuracy cost versus the teacher. The distillation gain over the CE-only baseline is
--0.64pp: the baseline marginally outperforms the distilled student with these
-hyperparameters.
-
-This outcome is consistent with the capacity-gap analysis. At 65x compression, student
-capacity is the binding constraint rather than the quality of the training signal. With
-alpha=0.3, the KL term (weighted 30%) introduces noise relative to the dominant CE signal
-(70%) that is not offset by the additional inter-class similarity information in the soft
-targets at this compression ratio. A larger student or a higher alpha value would be
-expected to widen the distillation gap in the positive direction.
-
-### Soft target visualisation
-
-`visualize_soft_targets.py` plots the teacher's softmax distribution at T=1, 2, 4, and 8
-for a sample of CIFAR-10 images. At T=1 the distribution is near-degenerate (the correct
-class receives close to 100% probability). At T=4 inter-class similarity emerges: a cat
-sample assigns non-trivial probability to dog and deer; a ship sample spreads probability
-to airplane and truck. At T=8 the distribution approaches uniform and the class signal
-degrades. This is the empirical justification for T=4 as the operating temperature.
-
-### Running distillation
+Distillation and the CE baseline train in `distillation-kaggle.ipynb` on a Kaggle T4 (about 25 minutes) with the `resnet_input` dataset attached. The benchmark and the soft-target plot run locally on a CPU, and the plot needs the teacher checkpoint.
 
 ```bash
-# Distillation + CE baseline (Kaggle T4 recommended, ~25 min)
-# Run distillation-kaggle.ipynb on Kaggle with the resnet_input dataset attached.
-
-# Inference benchmark (local CPU)
 python "Advanced CV & Efficient Models/code/compression/inference_benchmark.py"
-
-# Soft target visualization (local CPU, requires teacher checkpoint)
 python "Advanced CV & Efficient Models/code/compression/visualize_soft_targets.py"
 ```
 
----
+</details>
 
 ## Post-training quantisation
 
-**Reference:** Jacob, B. et al. Quantization and Training of Neural Networks for Efficient
-Integer-Arithmetic-Only Inference. CVPR 2018. https://arxiv.org/abs/1712.05877
-
-PTQ was applied to the ResNet-18 checkpoint using `torch.ao.quantization`. Both dynamic
-and static schemes were evaluated on CPU.
-
-**Quantisation map:**
+PTQ is applied to the ResNet-18 checkpoint with `torch.ao.quantization`, following Jacob et al. ([CVPR 2018](https://arxiv.org/abs/1712.05877)), and both dynamic and static schemes are evaluated on a CPU.
 
 ```
 x_int = clamp(round(x_float / scale) + zero_point, q_min, q_max)
 ```
 
-**Dynamic quantisation** quantises weights offline (INT8) and activations at runtime per
-forward pass. PyTorch does not support dynamic quantisation for Conv2d; only the final
-Linear layer (5,120 of 11.17M parameters) is quantised, so no meaningful size reduction
-occurs. The latency increase reflects dequantisation overhead on a convolution-dominated
-model.
+Dynamic quantisation stores weights as INT8 and quantises activations at run time on each forward pass. PyTorch cannot apply it to Conv2d, so only the final Linear layer (5,120 of 11.17M parameters) is quantised, the size barely changes and dequantisation overhead slows the convolution-heavy model down. Static PTQ fuses each convolution with its batch norm to avoid intermediate requantisation, then calibrates the activation observers on 100 training batches (12,800 samples), with per-channel weight quantisation and per-tensor unsigned INT8 activations.
 
-**Static PTQ** applies Conv-BN fusion before calibration to eliminate intermediate
-requantisation steps, then calibrates activation observers over 100 training batches
-(12,800 samples). Per-channel weight quantisation and per-tensor unsigned INT8 activation
-quantisation are used, following Jacob et al. (2018).
+| Method | Size | Latency | Top-1 | Change |
+|:--|--:|--:|--:|--:|
+| FP32 baseline | 42.70 MB | 9.47 ms | 93.43% | |
+| INT8 dynamic, Linear only | 42.69 MB | 18.80 ms | 93.44% | +0.01 |
+| INT8 static (PTQ) | 10.80 MB | 6.21 ms | 93.44% | +0.01 |
 
-### Results
-
-| Method | Size (MB) | Latency (ms) | Top-1 (%) | Delta (pp) |
-|---|---|---|---|---|
-| FP32 baseline | 42.70 | 9.47 | 93.43 | -- |
-| INT8 dynamic (Linear only) | 42.69 | 18.80 | 93.44 | +0.01 |
-| INT8 static (PTQ) | 10.80 | 6.21 | 93.44 | +0.01 |
-
-Static PTQ achieves 3.95x size reduction and 1.52x speedup with no measurable accuracy
-degradation, consistent with well-calibrated INT8 PTQ results on ResNet-class models
-reported in Nagel et al. (2021).
-
-### Running quantisation
+Static PTQ shrinks the model 3.95x and speeds it up 1.52x with no measurable loss, in line with the well-calibrated INT8 results on ResNet-class models in Nagel et al. (2021).
 
 ```bash
 python "Advanced CV & Efficient Models/code/compression/quantization.py"
 ```
 
----
-
 ## Unstructured pruning
 
-**Reference:** Han, S., Pool, J., Tran, J., and Dally, W. Learning both Weights and
-Connections for Efficient Neural Networks. NeurIPS 2015.
-https://arxiv.org/abs/1506.02626
+L1 magnitude pruning (Han et al., [NeurIPS 2015](https://arxiv.org/abs/1506.02626)) is applied to every Conv2d weight with `torch.nn.utils.prune.l1_unstructured`. The network is then fine-tuned for 5 epochs with SGD (lr=1e-3, momentum=0.9, weight_decay=5e-4) with the masks fixed, and `prune.remove` makes the masks permanent.
 
-L1 magnitude pruning was applied to all Conv2d weight tensors using
-`torch.nn.utils.prune.l1_unstructured`, followed by 5 epochs of fine-tuning with
-SGD (lr=1e-3, momentum=0.9, weight_decay=5e-4) with masks held fixed. Masks were then
-made permanent via `prune.remove`.
+| Target sparsity | Actual | Before fine-tuning | After | Against baseline |
+|:--|--:|--:|--:|--:|
+| 0% (baseline) | 0.0% | 93.43% | 93.43% | |
+| 20% | 20.0% | 93.45% | 93.17% | -0.26 |
+| 40% | 40.0% | 93.21% | 93.27% | -0.16 |
+| 60% | 60.0% | 91.56% | 93.16% | -0.27 |
 
-### Results
+Five epochs of fine-tuning bring every sparsity level back to within 0.27 points of the dense model, and at 60% they close a 1.87-point drop. None of this reaches run time, though, because unstructured pruning zeroes single weights inside a dense float32 tensor without changing its shape, and CPU kernels multiply zeros like any other value. Real size and latency savings would need structured pruning that removes whole filters or channels. Pruning runs in `pruning_kaggle.ipynb` on a Kaggle T4 with the `resnet_input` dataset attached.
 
-| Target sparsity | Actual sparsity | Top-1 before FT (%) | Top-1 after FT (%) | Delta vs baseline (pp) |
-|---|---|---|---|---|
-| 0% (baseline) | 0.0% | 93.43 | 93.43 | -- |
-| 20% | 20.0% | 93.45 | 93.17 | -0.26 |
-| 40% | 40.0% | 93.21 | 93.27 | -0.16 |
-| 60% | 60.0% | 91.56 | 93.16 | -0.27 |
+<details>
+<summary>Files</summary>
 
-5-epoch fine-tuning recovers accuracy to within 0.27pp of the dense baseline at all three
-sparsity levels. At 60% sparsity, the pre-fine-tuning degradation is 1.87pp; fine-tuning
-closes this to 0.27pp below baseline.
+| File | Contents |
+|:--|:--|
+| `distillation.py` | SmallCNN student, distillation loss, `build_student` factory |
+| `train_distillation.py` | Training script with distillation and CE baseline modes |
+| `quantization.py` | Dynamic and static INT8 post-training quantisation |
+| `inference_benchmark.py` | Teacher against student latency and accuracy |
+| `visualize_soft_targets.py` | Soft-target distributions at T = 1, 2, 4, 8 |
+| `distillation-kaggle.ipynb` | Distillation training notebook (Kaggle T4) |
+| `pruning_kaggle.ipynb` | L1 unstructured pruning notebook (Kaggle T4) |
 
-These results do not translate to runtime improvements. L1 unstructured pruning zeroes
-individual weight values within a dense float32 tensor without changing its shape.
-Standard CPU matrix multiplication kernels process zero-valued weights identically to
-non-zeros, so size and latency remain equal to the FP32 baseline after mask removal.
-Structured pruning (filter or channel removal) would be required to achieve actual size
-and latency reductions.
-
-### Running pruning
-
-```bash
-# Kaggle T4 recommended
-# Run pruning_kaggle.ipynb on Kaggle with the resnet_input dataset attached.
-```
-
----
-
-## Compression summary
-
-All techniques applied to the same ResNet-18 checkpoint. Distillation produces a
-different architecture (SmallCNN, 170K parameters) and is not directly comparable to the
-quantisation and pruning rows, which all operate on ResNet-18 weights.
-
-| Method | Params (M) | Size (MB) | Latency (ms) | Top-1 (%) |
-|---|---|---|---|---|
-| ResNet-18 (FP32 baseline) | 11.17 | 42.70 | 9.47 | 93.43 |
-| + Static INT8 (PTQ) | 11.17 | 10.80 | 6.21 | 93.44 |
-| + Dynamic INT8 | 11.17 | 42.69 | 18.80 | 93.44 |
-| + Pruning 40% (L1 unstructured) | 11.17 | 42.70 | 9.47* | 93.27 |
-| SmallCNN (distilled, KD) | 0.17 | 0.65 | 0.86 | 78.33 |
-| SmallCNN (CE baseline) | 0.17 | 0.65 | 0.84 | 78.97 |
-
-*Pruning latency equals FP32 baseline: unstructured sparsity has no CPU speedup
-without sparse compute kernels.
-
-Static PTQ is the most practical technique for this architecture: 3.95x size reduction
-and 1.52x speedup with no accuracy cost and no retraining. Knowledge distillation yields
-65.6x parameter reduction and 14.4x speedup but at a 15.10pp accuracy cost, and at this
-compression ratio produces no benefit over CE-only training.
-
----
+</details>
 
 ## References
 
-- Hinton, G., Vinyals, O., and Dean, J. (2015). Distilling the Knowledge in a Neural
-  Network. arXiv:1503.02531.
-- Han, S., Pool, J., Tran, J., and Dally, W. (2015). Learning both Weights and
-  Connections for Efficient Neural Networks. NeurIPS 2015.
-- Jacob, B. et al. (2018). Quantization and Training of Neural Networks for Efficient
-  Integer-Arithmetic-Only Inference. CVPR 2018.
-- Nagel, M. et al. (2021). A White Paper on Neural Network Quantization.
-  arXiv:2106.08295.
+- Hinton, G., Vinyals, O., and Dean, J. (2015). Distilling the Knowledge in a Neural Network. arXiv:1503.02531.
+- Han, S., Pool, J., Tran, J., and Dally, W. (2015). Learning both Weights and Connections for Efficient Neural Networks. NeurIPS 2015.
+- Jacob, B. et al. (2018). Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference. CVPR 2018.
+- Nagel, M. et al. (2021). A White Paper on Neural Network Quantization. arXiv:2106.08295.

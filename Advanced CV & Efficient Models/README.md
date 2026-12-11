@@ -21,9 +21,9 @@ Set up the environment from the repository root as the [main README](../README.m
 | Architectures | ViT-Tiny, linear probe | 80.72% |
 | Compression | Static INT8 PTQ | 93.44% |
 | Compression | 40% L1 pruning | 93.27% |
-| Compression | SmallCNN, distilled | 78.34% |
+| Compression | SmallCNN, distilled | 78.33% |
 | Detection | YOLOv8n, mAP@0.5 | 0.9896 |
-| Segmentation | U-Net, validation Dice (Carvana) | ≈ 0.99 |
+| Segmentation | U-Net, Dice on 508 Carvana validation images | 0.9955 |
 
 The full benchmark numbers are in [`experiments/results.md`](experiments/results.md).
 
@@ -74,10 +74,10 @@ All three techniques start from the same ResNet-18 checkpoint. Latency is the si
 | Static INT8 (PTQ) | 11.17M | 10.80 MB | 6.21 ms | 93.44% |
 | Dynamic INT8 | 11.17M | 42.69 MB | 18.80 ms | 93.44% |
 | 40% L1 unstructured pruning | 11.17M | 42.70 MB | 9.47 ms | 93.27% |
-| SmallCNN, distilled (T=4, a=0.3) | 0.17M | 0.65 MB | 0.86 ms | 78.34% |
-| SmallCNN, CE baseline | 0.17M | 0.65 MB | 0.84 ms | 78.27% |
+| SmallCNN, distilled (T=4, a=0.3) | 0.17M | 0.65 MB | 0.86 ms | 78.33% |
+| SmallCNN, CE baseline | 0.17M | 0.65 MB | 0.84 ms | 78.97% |
 
-Static INT8 quantisation shrinks the model 3.95x and runs 1.52x faster with no loss of accuracy. Distillation cuts parameters 65.6x and latency 14.7x at a cost of 15.09 points against the teacher. Pruning 40% of weights costs 0.16 points after fine-tuning and gives no CPU speedup, because dense kernels process zeroed weights exactly like any others.
+Static INT8 quantisation shrinks the model 3.95x and runs 1.52x faster with no loss of accuracy. Distillation cuts parameters 65.6x and latency 14.4x at a cost of 15.10 points against the teacher, and the student trained on labels alone does 0.64 points better, so at this compression ratio distillation adds nothing. Pruning 40% of weights costs 0.16 points after fine-tuning and gives no CPU speedup, because dense kernels process zeroed weights exactly like any others.
 
 <details>
 <summary>Inference example</summary>
@@ -135,7 +135,7 @@ U-Net (Ronneberger et al., MICCAI 2015) is a symmetric encoder-decoder joined by
 
 ### Carvana image masking (Kaggle, 2017)
 
-Car silhouettes are segmented from 512x512 RGB images in the Carvana Image Masking Challenge data, with a 90/10 train and validation split at seed 42. Validation Dice reaches about 0.99 by epoch 20, read from the [training curves](code/segmentation/outputs/training_curves.png), since the log holds only notebook conversion output. Dice climbs from 0.70 at epoch 1 to 0.95 by epoch 5 and sits near 0.99 from epoch 10, and the training and validation losses stay close throughout with no sign of overfitting. Training runs in [`train_unet_carvana.ipynb`](code/segmentation/train_unet_carvana.ipynb), and the checkpoint is `code/segmentation/outputs/checkpoints/best_unet_carvana.pth`.
+Car silhouettes are segmented from 512x512 RGB images in the Carvana Image Masking Challenge data, with a 90/10 train and validation split at seed 42. The [evaluation](code/segmentation/outputs/evaluation_results.csv) of 508 validation images gives a mean Dice of 0.9955 and a mean IoU of 0.9932. Dice climbs from 0.70 at epoch 1 to 0.95 by epoch 5 and sits near 0.99 from epoch 10, and the training and validation losses stay close throughout with no sign of overfitting. Training runs in [`train_unet_carvana.ipynb`](code/segmentation/train_unet_carvana.ipynb), and the checkpoint is `code/segmentation/outputs/checkpoints/best_unet_carvana.pth`.
 
 <details>
 <summary>Training configuration</summary>
