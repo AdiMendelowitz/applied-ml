@@ -31,16 +31,17 @@ of block repetitions per stage, and input resolution change.
 
 The fundamental building block is MBConv (Mobile Inverted Bottleneck):
 
-```
-Input
-  |-- 1x1 pointwise conv (expand channels by expand_ratio; omitted when ratio=1)
-  |-- BN + SiLU
-  |-- kxk depthwise conv (k=3 or 5, stride as specified per stage)
-  |-- BN + SiLU
-  |-- Squeeze-Excitation (se_ratio=0.25)
-  |-- 1x1 pointwise conv (project back to out_channels)
-  |-- BN
-  `-- residual add (only when stride=1 and in_channels == out_channels)
+```mermaid
+flowchart TD
+    IN["Input"] --> E["1x1 pointwise conv<br/>expand channels by expand_ratio, omitted when ratio=1"]
+    E --> N1["BN + SiLU"]
+    N1 --> D["kxk depthwise conv<br/>k=3 or 5, stride as specified per stage"]
+    D --> N2["BN + SiLU"]
+    N2 --> SE["Squeeze-Excitation<br/>se_ratio=0.25"]
+    SE --> P["1x1 pointwise conv<br/>project back to out_channels"]
+    P --> N3["BN"]
+    N3 --> ADD(("+"))
+    IN -. "residual, only when stride=1 and in_channels == out_channels" .-> ADD
 ```
 
 Squeeze-Excitation applies a channel-wise attention gate: global average pool to a scalar
@@ -82,15 +83,16 @@ lower inference complexity.
 
 **ConvNeXt block:**
 
-```
-Input (C channels, H x W)
-  |-- 7x7 depthwise conv (groups=C)
-  |-- LayerNorm2d (channel-wise, NCHW format)
-  |-- 1x1 pointwise conv (expand to 4*C)
-  |-- GELU
-  |-- 1x1 pointwise conv (project back to C)
-  |-- multiply by layer_scale (per-channel learnable scalar, init=1e-6)
-  `-- residual add (with stochastic depth on the block output)
+```mermaid
+flowchart TD
+    IN["Input<br/>C channels, H x W"] --> DW["7x7 depthwise conv<br/>groups=C"]
+    DW --> LN["LayerNorm2d<br/>channel-wise, NCHW format"]
+    LN --> PW1["1x1 pointwise conv<br/>expand to 4*C"]
+    PW1 --> G["GELU"]
+    G --> PW2["1x1 pointwise conv<br/>project back to C"]
+    PW2 --> LS["Multiply by layer_scale<br/>per-channel learnable scalar, init=1e-6"]
+    LS -- "stochastic depth on the block output" --> ADD(("+"))
+    IN -. "residual" .-> ADD
 ```
 
 Key differences from ResNet:

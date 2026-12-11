@@ -17,17 +17,17 @@ This implementation reproduces the core SimCLR pipeline end-to-end: the encoder,
 
 ## Architecture
 
-```
-Input Image
-    │
-    ├──[Augmentation 1]──▶ f(·) Encoder (ResNet-18) ──▶ h₁ (512-d)
-    │                                                         │
-    └──[Augmentation 2]──▶ f(·) Encoder (ResNet-18) ──▶ h₂ (512-d)
-                                                              │
-                                                    g(·) Projection Head
-                                                    (512 → 512 → 512, MLP)
-                                                              │
-                                                    NT-Xent Loss
+```mermaid
+flowchart LR
+    X["Input image"] --> A1["Augmentation 1"]
+    X --> A2["Augmentation 2"]
+    A1 --> E1["f(·) Encoder<br/>ResNet-18"]
+    A2 --> E2["f(·) Encoder<br/>ResNet-18"]
+    E1 --> H1["h₁ (512-d)"]
+    E2 --> H2["h₂ (512-d)"]
+    H1 --> G["g(·) Projection head<br/>MLP, 512 → 512 → 512"]
+    H2 --> G
+    G --> L["NT-Xent loss"]
 ```
 
 **Encoder, `f(·)`:** ResNet-18 with the final classification head removed, producing 512-dimensional representations. Weights are shared across both augmented views.

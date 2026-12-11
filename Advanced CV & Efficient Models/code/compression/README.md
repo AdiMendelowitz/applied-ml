@@ -38,11 +38,11 @@ weights the soft-target KL term. The `T^2` factor rescales gradient magnitudes t
 
 ### Student architecture: SmallCNN
 
-```
-Block 1: Conv(3->32,  3x3) + BN + ReLU + MaxPool(2)       -> 16x16
-Block 2: Conv(32->64, 3x3) + BN + ReLU + MaxPool(2)       ->  8x8
-Block 3: Conv(64->256,3x3) + BN + ReLU + AdaptiveAvgPool  ->  1x1
-Linear(256, 10)
+```mermaid
+flowchart LR
+    B1["Block 1<br/>Conv 3->32, 3x3, BN, ReLU<br/>MaxPool(2) to 16x16"] --> B2["Block 2<br/>Conv 32->64, 3x3, BN, ReLU<br/>MaxPool(2) to 8x8"]
+    B2 --> B3["Block 3<br/>Conv 64->256, 3x3, BN, ReLU<br/>AdaptiveAvgPool to 1x1"]
+    B3 --> L["Linear(256, 10)"]
 ```
 
 170,378 parameters. 65.6x smaller than the ResNet-18 teacher. No skip connections.

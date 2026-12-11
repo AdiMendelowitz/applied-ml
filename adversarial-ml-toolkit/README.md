@@ -30,8 +30,7 @@ Measured on the first 1,000 CIFAR-10 test images, deterministically. At 2/255, 5
 averages each sample's largest pixel change, so it reaches the budget as soon as one pixel
 saturates and does not report how much of the budget was spent overall.
 
-The full analysis, including the FGSM derivation and the linearity hypothesis behind it,
-is in [`Notes/adversarial_ml_notes.md`](Notes/adversarial_ml_notes.md); raw numbers are in
+The raw numbers are in
 [`experiments/results/clean_vs_adversarial.csv`](experiments/results/clean_vs_adversarial.csv).
 
 ## Attack comparison
@@ -230,7 +229,6 @@ defenses/         PGD adversarial training
 models/           ResNet-18 (CIFAR stem) and the normalisation wrapper
 tests/            pytest suite, including integration tests against the trained model
 experiments/      evaluation scripts, the training notebook, and results (CSV, figures)
-Notes/            derivations and analysis
 ```
 
 ## Reproducing the results

@@ -29,11 +29,11 @@ Every figure above is repeated below with its dataset, metric and evaluation lim
 
 ## What this repository demonstrates
 
-- Implementation depth: manual gradients, custom architectures, loss functions, detection metrics and gradient-based attacks.
-- Empirical evaluation: accuracy, robustness, latency, model size, segmentation quality and forecasting error.
-- Engineering judgement: competitive baselines, unsuccessful experiments, stated evaluation limits and tests alongside the implementations.
+- Manual gradients, custom architectures, loss functions, detection metrics and gradient-based attacks show implementation depth.
+- Each experiment measures what matters for its task, among them accuracy, adversarial robustness, latency, model size, segmentation quality and forecasting error.
+- Competitive baselines, unsuccessful experiments, stated evaluation limits and tests beside each implementation show engineering judgement.
 
-Core architectures and selected components are implemented from `nn.Module` primitives or pure NumPy. Applied experiments also use pretrained backbones and established libraries (timm, torchvision and Ultralytics), and each of those is labelled where it appears. The phrase "from scratch" applies to the implementations named in this README. Reference models from torchvision, timm or Ultralytics serve as pretrained baselines: for example, `receptive_field_analysis.py` in `Advanced CV & Efficient Models/code/efficient_architectures/` loads torchvision's pretrained EfficientNet-B0 and ConvNeXt-Tiny to measure empirical receptive fields.
+Core architectures and selected components are implemented from `nn.Module` primitives or pure NumPy. Applied experiments also use pretrained backbones and established libraries (timm, torchvision and Ultralytics), and each of those is labelled where it appears. The phrase "from scratch" applies to the implementations named in this README. Reference models from torchvision, timm or Ultralytics serve as pretrained baselines; for example, `receptive_field_analysis.py` in `Advanced CV & Efficient Models/code/efficient_architectures/` loads torchvision's pretrained EfficientNet-B0 and ConvNeXt-Tiny to measure empirical receptive fields.
 
 ## Featured experiments
 
@@ -52,9 +52,9 @@ All experiments start from one ResNet-18 checkpoint (93.43% top-1, 11.17M parame
 
 Static INT8 post-training quantisation gives a 3.95x size reduction and a 1.52x speedup at equal accuracy (93.44% against 93.43%, which is parity within run-to-run noise). Distilling into SmallCNN gives 65.6x fewer parameters (170,378 against 11,173,962) and an 11.0x speedup, and the distilled student trails the cross-entropy baseline by 0.64 points. Pruning 40% of the weights costs 0.16 points and gives no CPU speedup, because dense kernels process zero-valued weights exactly as they process non-zero ones; structured pruning would be required for hardware acceleration.
 
-Evaluation: CIFAR-10 test accuracy; single-sample CPU inference, median of 100 timed runs after 20 warmup iterations.
+Accuracy is CIFAR-10 test accuracy, and latency is single-sample CPU inference, the median of 100 timed runs after 20 warm-up iterations.
 
-Timing limitation: an independent run of the same benchmark on the same machine measured the FP32 baseline at 12.44 ms in place of 9.47 ms, a 31% spread, so the latency ratios indicate order of magnitude only. The accuracy figures for the two SmallCNN runs are stored in their checkpoints (`val_acc` 0.7833 for the distilled student and 0.7897 for the baseline, both at epoch 29, computed on the test split despite the field name).
+An independent run of the same benchmark on the same machine measured the FP32 baseline at 12.44 ms in place of 9.47 ms, a 31% spread, so the latency ratios indicate order of magnitude only. The accuracy figures for the two SmallCNN runs are stored in their checkpoints (`val_acc` 0.7833 for the distilled student and 0.7897 for the baseline, both at epoch 29, computed on the test split despite the field name).
 
 [Inspect compression and benchmarking code](Advanced%20CV%20%26%20Efficient%20Models/code/compression/)
 
@@ -70,15 +70,14 @@ FGSM, PGD and Carlini-Wagner L2 attacks are implemented from scratch and evaluat
 | PGD | 50 | 0.00% | 1.0000 | 0.031373 | 1.378558 |
 | C&W L2 | 100 | 0.00% | 1.0000 | 0.024777 | 0.230860 |
 
-Evaluation: the first 1,000 CIFAR-10 test images on CPU. FGSM and PGD use an L-inf budget of 8/255. Success rate counts samples classified correctly before the attack and incorrectly after it, over the 934 clean-correct samples.
+All attacks run on the first 1,000 CIFAR-10 test images on CPU. FGSM and PGD use an L-inf budget of 8/255. Success rate counts samples classified correctly before the attack and incorrectly after it, over the 934 clean-correct samples.
 
 A perturbation at the full budget on every pixel of a 3x32x32 image has an L2 norm of 1.7388. FGSM spends 99.1% of that ceiling and still leaves 16.6% of images correct, while PGD-20 spends 76.1% and leaves none, so the advantage of iteration lies in the direction of the perturbation. C&W is an L2 attack with no L-inf budget, so its accuracy is not directly comparable to the rows above it; it measures minimum distortion, which is 5.7 times below PGD-20's L2.
 
-Defended model: the same ResNet-18 architecture trained against a 7-step PGD adversary at 8/255 for 30 epochs, following Madry et al. (2018). On the full 10,000-image test set it reaches 78.03% clean accuracy (95% Wilson interval 77.21 to 78.83) and 47.24% accuracy under PGD-20 with ten restarts (46.26 to 48.22). The naturally trained model scores 0.00% under PGD-20 on the 1,000-image subset above. The toolkit README reports the subset rows for both models side by side, together with the restart analysis and the obfuscated-gradient checks.
+The defended model is the same ResNet-18 architecture, trained against a 7-step PGD adversary at 8/255 for 30 epochs, following Madry et al. (2018). On the full 10,000-image test set it reaches 78.03% clean accuracy (95% Wilson interval 77.21 to 78.83) and 47.24% accuracy under PGD-20 with ten restarts (46.26 to 48.22). The naturally trained model scores 0.00% under PGD-20 on the 1,000-image subset above. The toolkit README reports the subset rows for both models side by side, together with the restart analysis and the obfuscated-gradient checks.
 
 [Inspect the toolkit](adversarial-ml-toolkit/) ·
-[Read the defended-model protocol and results](adversarial-ml-toolkit/README.md#pgd-adversarial-training) ·
-[Read derivations and threat-model notes](adversarial-ml-toolkit/Notes/adversarial_ml_notes.md)
+[Read the defended-model protocol and results](adversarial-ml-toolkit/README.md#pgd-adversarial-training)
 
 ### Forecasting: the linear baseline remains competitive
 
@@ -93,7 +92,7 @@ PatchTST, iTransformer and TimeMixer are implemented from scratch and evaluated 
 
 At horizon 96 the linear baseline records the lowest MSE of the four models. At horizon 336 PatchTST (0.467) improves on it (0.485), while iTransformer and TimeMixer do not. A transformer that fails to beat the linear model is not learning temporal structure beyond the trend, so the baseline serves as a sanity floor.
 
-Evaluation: test-set metrics at seed 42 under the recorded training budgets. Look-back lengths differ by model, so the table compares each model at its stated setting and is not a controlled architecture ranking. The linear baseline was run at horizons 96 and 336 only. MSE and MAE for every horizon are in the benchmark details below.
+All figures are test-set metrics at seed 42 under the recorded training budgets. Look-back lengths differ by model, so the table compares each model at its stated setting and is not a controlled architecture ranking. The linear baseline was run at horizons 96 and 336 only. MSE and MAE for every horizon are in the benchmark details below.
 
 [Inspect models and experiments](time-series-forecasting/) ·
 [Browse result files](time-series-forecasting/results/)
@@ -174,7 +173,7 @@ Inference is the median over 200 runs with single-image batches. Backbones are i
 | Segmentation (U-Net from scratch) | Carvana, 508 validation images | Mean Dice 0.9955, per-image range 0.9868 to 0.9973; mean IoU 0.9932 |
 | Segmentation (U-Net from scratch) | LGG MRI | No evaluation metric recorded, so no figure is quoted |
 
-The detection model has 3,006,818 parameters and 8.1 GFLOPs, occupies 6.0 MB and runs at 3.9 ms per image on a Tesla T4. Details: [detection README](Advanced%20CV%20%26%20Efficient%20Models/code/detection/README.md) and [segmentation README](Advanced%20CV%20%26%20Efficient%20Models/code/segmentation/README.md).
+The detection model has 3,006,818 parameters and 8.1 GFLOPs, occupies 6.0 MB and runs at 3.9 ms per image on a Tesla T4. The [detection README](Advanced%20CV%20%26%20Efficient%20Models/code/detection/README.md) and [segmentation README](Advanced%20CV%20%26%20Efficient%20Models/code/segmentation/README.md) give the details.
 
 ### ISIC 2018
 
@@ -308,45 +307,44 @@ Code style is configured for flake8 with a 120-character line limit (`.flake8`),
 
 ```text
 applied-ml/
-â”œâ”€â”€ computer-vision-foundations/        # From-scratch: classical CV, CNNs, ViT, SimCLR
-â”‚   â””â”€â”€ code/
-â”‚       â”œâ”€â”€ classical_cv/               # NumPy-only: convolution, Sobel, Canny, geometric transforms
-â”‚       â”œâ”€â”€ cnn_scratch/                # NumPy CNN with full forward pass and backprop (MNIST)
-â”‚       â”œâ”€â”€ pytorch_cnn/                # ResNet-18 from scratch (CIFAR-10)
-â”‚       â”œâ”€â”€ vision_transformers/        # ViT-Tiny from scratch (CIFAR-10)
-â”‚       â”œâ”€â”€ self_supervised_learning/   # SimCLR contrastive learning pipeline
-â”‚       â””â”€â”€ tests/                      # Core unit tests (classical CV, ResNet, ViT, SimCLR, metrics)
-â”œâ”€â”€ Advanced CV & Efficient Models/     # Efficient architectures, compression, detection, segmentation
-â”‚   â”œâ”€â”€ code/
-â”‚   â”‚   â”œâ”€â”€ efficient_architectures/    # EfficientNet and ConvNeXt from scratch
-â”‚   â”‚   â”œâ”€â”€ compression/                # Knowledge distillation, INT8 PTQ, L1 pruning, inference benchmarking
-â”‚   â”‚   â”œâ”€â”€ detection/                  # YOLOv8n PCB defect detection; NumPy metrics (IoU, NMS, AP, mAP)
-â”‚   â”‚   â””â”€â”€ segmentation/               # U-Net from scratch; Carvana and LGG MRI segmentation
-â”‚   â””â”€â”€ experiments/                    # Linear-probe architecture benchmark
-â”œâ”€â”€ cv-detection-segmentation/          # Instance segmentation components and ISIC 2018 medical imaging
-â”‚   â””â”€â”€ instance_segmentation/
-â”‚       â”œâ”€â”€ hungarian_loss.py           # DETR set prediction loss with Hungarian matching (from scratch)
-â”‚       â”œâ”€â”€ roi_align.py                # RoI Align with bilinear interpolation (from scratch)
-â”‚       â”œâ”€â”€ mask_head.py                # Mask R-CNN mask head (from scratch)
-â”‚       â”œâ”€â”€ focal_loss.py               # Alpha-balanced focal loss (from scratch)
-â”‚       â”œâ”€â”€ isic_pipeline.py            # End-to-end lesion segmentation and classification pipeline
-â”‚       â”œâ”€â”€ isic2018-task1-segmentation.ipynb
-â”‚       â”œâ”€â”€ isic2018-task3-classification.ipynb
-â”‚       â””â”€â”€ isic_pipeline.ipynb
-â”œâ”€â”€ adversarial-ml-toolkit/             # FGSM, PGD, Carlini-Wagner; PGD adversarial training
-â”‚   â”œâ”€â”€ attacks/                        # FGSM, PGD, C&W L2 (from scratch)
-â”‚   â”œâ”€â”€ defenses/                       # PGD adversarial training
-â”‚   â”œâ”€â”€ models/                         # ResNet-18 (CIFAR stem) and the normalisation wrapper
-â”‚   â”œâ”€â”€ experiments/                    # Epsilon sweep and robustness evaluation
-â”‚   â”œâ”€â”€ Notes/                          # Derivations and analysis
-â”‚   â””â”€â”€ tests/
-â””â”€â”€ time-series-forecasting/            # Transformer forecasting: PatchTST, iTransformer, TimeMixer
-    â”œâ”€â”€ models/                         # PatchTST, iTransformer, TimeMixer implementations
-    â”œâ”€â”€ baselines/                      # Linear baseline
-    â”œâ”€â”€ data/                           # ETT dataset loader
-    â”œâ”€â”€ experiments/                    # Training notebooks
-    â”œâ”€â”€ results/                        # Benchmark CSVs and forecast plots
-    â””â”€â”€ tests/                          # Model and dataset unit tests
+├── computer-vision-foundations/        # From-scratch: classical CV, CNNs, ViT, SimCLR
+│   └── code/
+│       ├── classical_cv/               # NumPy-only: convolution, Sobel, Canny, geometric transforms
+│       ├── cnn_scratch/                # NumPy CNN with full forward pass and backprop (MNIST)
+│       ├── pytorch_cnn/                # ResNet-18 from scratch (CIFAR-10)
+│       ├── vision_transformers/        # ViT-Tiny from scratch (CIFAR-10)
+│       ├── self_supervised_learning/   # SimCLR contrastive learning pipeline
+│       └── tests/                      # Core unit tests (classical CV, ResNet, ViT, SimCLR, metrics)
+├── Advanced CV & Efficient Models/     # Efficient architectures, compression, detection, segmentation
+│   ├── code/
+│   │   ├── efficient_architectures/    # EfficientNet and ConvNeXt from scratch
+│   │   ├── compression/                # Knowledge distillation, INT8 PTQ, L1 pruning, inference benchmarking
+│   │   ├── detection/                  # YOLOv8n PCB defect detection; NumPy metrics (IoU, NMS, AP, mAP)
+│   │   └── segmentation/               # U-Net from scratch; Carvana and LGG MRI segmentation
+│   └── experiments/                    # Linear-probe architecture benchmark
+├── cv-detection-segmentation/          # Instance segmentation components and ISIC 2018 medical imaging
+│   └── instance_segmentation/
+│       ├── hungarian_loss.py           # DETR set prediction loss with Hungarian matching (from scratch)
+│       ├── roi_align.py                # RoI Align with bilinear interpolation (from scratch)
+│       ├── mask_head.py                # Mask R-CNN mask head (from scratch)
+│       ├── focal_loss.py               # Alpha-balanced focal loss (from scratch)
+│       ├── isic_pipeline.py            # End-to-end lesion segmentation and classification pipeline
+│       ├── isic2018-task1-segmentation.ipynb
+│       ├── isic2018-task3-classification.ipynb
+│       └── isic_pipeline.ipynb
+├── adversarial-ml-toolkit/             # FGSM, PGD, Carlini-Wagner; PGD adversarial training
+│   ├── attacks/                        # FGSM, PGD, C&W L2 (from scratch)
+│   ├── defenses/                       # PGD adversarial training
+│   ├── models/                         # ResNet-18 (CIFAR stem) and the normalisation wrapper
+│   ├── experiments/                    # Epsilon sweep and robustness evaluation
+│   └── tests/
+└── time-series-forecasting/            # Transformer forecasting: PatchTST, iTransformer, TimeMixer
+    ├── models/                         # PatchTST, iTransformer, TimeMixer implementations
+    ├── baselines/                      # Linear baseline
+    ├── data/                           # ETT dataset loader
+    ├── experiments/                    # Training notebooks
+    ├── results/                        # Benchmark CSVs and forecast plots
+    └── tests/                          # Model and dataset unit tests
 ```
 
 </details>

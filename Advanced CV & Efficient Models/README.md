@@ -297,13 +297,8 @@ Advanced CV & Efficient Models/
 |       |-- segmentation_loss.py         # Dice loss, IoU score, combined BCE+Dice
 |       |-- train_unet.py                # LGG MRI training script
 |       `-- train_unet_carvana.ipynb     # Carvana training notebook
-|-- experiments/
-|   `-- benchmark_architecture.py        # Linear probe benchmark via timm
-`-- notes/
-    |-- efficientnet_architecture.md
-    |-- knowledge_distillation.md
-    |-- quantiziation_pruning.md
-    `-- networks_comparison.md
+`-- experiments/
+    `-- benchmark_architecture.py        # Linear probe benchmark via timm
 ```
 
 ---

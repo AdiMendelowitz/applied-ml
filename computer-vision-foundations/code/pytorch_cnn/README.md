@@ -34,13 +34,16 @@ The gap between training and test accuracy at the final epoch is 6.0 points. Tes
 
 An implementation of [Deep Residual Learning for Image Recognition](https://arxiv.org/abs/1512.03385) (He et al., 2016). No `torchvision.models` code is used.
 
-```
-Input (32×32×3) → Conv 3×3, stride 1 (no MaxPool) →
-                  [BasicBlock ×2] (64 channels) →
-                  [BasicBlock ×2] (128 channels) →
-                  [BasicBlock ×2] (256 channels) →
-                  [BasicBlock ×2] (512 channels) →
-                  GlobalAvgPool → FC(512→10) → Output
+```mermaid
+flowchart LR
+    IN["Input<br/>32×32×3"] --> S["Conv 3×3, stride 1<br/>no MaxPool"]
+    S --> L1["BasicBlock ×2<br/>64 channels"]
+    L1 --> L2["BasicBlock ×2<br/>128 channels"]
+    L2 --> L3["BasicBlock ×2<br/>256 channels"]
+    L3 --> L4["BasicBlock ×2<br/>512 channels"]
+    L4 --> P["GlobalAvgPool"]
+    P --> FC["FC(512→10)"]
+    FC --> OUT["Output"]
 ```
 
 > [!NOTE]
@@ -61,11 +64,13 @@ Even when `∂F/∂x` is close to zero, the second term carries the gradient thr
 
 A two-convolution network for MNIST with about 100K parameters, built to match the NumPy CNN layer for layer.
 
-```
-Input (28×28×1) → Conv2d(1→8, 3×3) → ReLU → MaxPool(2×2) →
-                  Conv2d(8→16, 3×3) → ReLU → MaxPool(2×2) →
-                  Flatten → Linear(784→128) → ReLU →
-                  Linear(128→10) → Output
+```mermaid
+flowchart LR
+    IN["Input<br/>28×28×1"] --> C1["Conv2d(1→8, 3×3)<br/>ReLU<br/>MaxPool(2×2)"]
+    C1 --> C2["Conv2d(8→16, 3×3)<br/>ReLU<br/>MaxPool(2×2)"]
+    C2 --> F["Flatten"]
+    F --> D["Linear(784→128)<br/>ReLU<br/>Linear(128→10)"]
+    D --> OUT["Output"]
 ```
 
 `compare_implementations.py` trains this network and the NumPy network on the same data and prints the differences in accuracy and loss.

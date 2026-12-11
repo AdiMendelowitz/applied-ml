@@ -79,22 +79,13 @@ The network gets 41 of the 1,000 test images wrong. The most frequent confusions
 
 ## Architecture
 
-```
-Input (batch, 1, 28, 28)
-         │
-  Conv2D(1→8, 3×3, pad=1)
-  ReLU
-  MaxPool2D(2×2)               → (batch, 8, 14, 14)
-         │
-  Conv2D(8→16, 3×3, pad=1)
-  ReLU
-  MaxPool2D(2×2)               → (batch, 16, 7, 7)
-         │
-  Flatten                      → (batch, 784)
-  Dense(784 → 128)
-  ReLU
-  Dense(128 → 10)
-  Softmax                      → (batch, 10) class probabilities
+```mermaid
+flowchart TD
+    IN["Input<br/>(batch, 1, 28, 28)"] --> C1["Conv2D(1→8, 3×3, pad=1)<br/>ReLU<br/>MaxPool2D(2×2)"]
+    C1 -- "(batch, 8, 14, 14)" --> C2["Conv2D(8→16, 3×3, pad=1)<br/>ReLU<br/>MaxPool2D(2×2)"]
+    C2 -- "(batch, 16, 7, 7)" --> F["Flatten"]
+    F -- "(batch, 784)" --> D["Dense(784 → 128)<br/>ReLU<br/>Dense(128 → 10)<br/>Softmax"]
+    D --> OUT["(batch, 10) class probabilities"]
 ```
 
 The network has about 103,000 parameters, most of them in the dense layers.
