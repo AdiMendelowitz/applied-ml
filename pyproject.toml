@@ -235,4 +235,4 @@ fixable = ["ALL"]
 ignore = ["E402", "E741"]
 
 [tool.setuptools]
-py-modules = ["main"]
+py-modules = []
