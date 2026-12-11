@@ -39,10 +39,15 @@ weights the soft-target KL term. The `T^2` factor rescales gradient magnitudes t
 ### Student architecture: SmallCNN
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"lineColor": "#94a3b8", "fontSize": "14px", "primaryTextColor": "#1f2937", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart LR
     B1["Block 1<br/>Conv 3->32, 3x3, BN, ReLU<br/>MaxPool(2) to 16x16"] --> B2["Block 2<br/>Conv 32->64, 3x3, BN, ReLU<br/>MaxPool(2) to 8x8"]
     B2 --> B3["Block 3<br/>Conv 64->256, 3x3, BN, ReLU<br/>AdaptiveAvgPool to 1x1"]
     B3 --> L["Linear(256, 10)"]
+    classDef conv fill:#ecfdf5,stroke:#6ee7b7,stroke-width:1px,color:#1f2937
+    classDef head fill:#fdf2f8,stroke:#f9a8d4,stroke-width:1px,color:#1f2937
+    class B1,B2,B3 conv
+    class L head
 ```
 
 170,378 parameters. 65.6x smaller than the ResNet-18 teacher. No skip connections.
@@ -126,7 +131,7 @@ model.
 **Static PTQ** applies Conv-BN fusion before calibration to eliminate intermediate
 requantisation steps, then calibrates activation observers over 100 training batches
 (12,800 samples). Per-channel weight quantisation and per-tensor unsigned INT8 activation
-quantization are used, following Jacob et al. (2018).
+quantisation are used, following Jacob et al. (2018).
 
 ### Results
 

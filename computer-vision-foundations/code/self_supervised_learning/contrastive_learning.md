@@ -1,118 +1,68 @@
-# Contrastive Self-Supervised Learning (SSL) & SimCLR
+# Contrastive self-supervised learning and SimCLR
 
-**Papers:**
-- SimCLR v1: Chen et al., 2020 - https://arxiv.org/abs/2002.05709
-- SimCLR v2: Chen et al., 2020b - https://arxiv.org/abs/2006.10029
+Background for the [SimCLR implementation](README.md), drawn from SimCLR v1 ([Chen et al., 2020](https://arxiv.org/abs/2002.05709)) and SimCLR v2 ([Chen et al., 2020b](https://arxiv.org/abs/2006.10029)).
 
----
+## The core idea
 
-## The Core Idea
+SimCLR learns image representations without labels, a generative model or clustering. It trains the encoder so that two augmented views of the same image land close together in embedding space and views of different images land apart.
 
-Learn image representations **without labels** by teaching the model: *two augmented views of the same image should have similar embeddings; views from different images should not.*
-
-No labels. No generative model. No clustering.
-
-```
-Image x
-   ├── augment t  → x_i → encoder f(·) → h_i → projector g(·) → z_i ─┐
-   └── augment t' → x_j → encoder f(·) → h_j → projector g(·) → z_j ─┴→ NT-Xent Loss
-```
-
-Downstream tasks use `h` (encoder output), **not** `z`. The projector is discarded after pretraining.
-
----
-
-## Framework Components
-
-### 1. Data Augmentation
-Produces two views of each image. The single most important design decision in SimCLR.
-
-```
-RandomCrop + Resize → HorizontalFlip → ColorJitter → RandomGrayscale → GaussianBlur → Normalize
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"lineColor": "#94a3b8", "fontSize": "14px", "primaryTextColor": "#1f2937", "edgeLabelBackground": "#ffffff"}}}%%
+flowchart LR
+    X["Image x"] --> T1["Augment t"]
+    X --> T2["Augment t'"]
+    T1 --> F1["Encoder f(·)"]
+    T2 --> F2["Encoder f(·)"]
+    F1 -- "h_i" --> G1["Projector g(·)"]
+    F2 -- "h_j" --> G2["Projector g(·)"]
+    G1 -- "z_i" --> L["NT-Xent loss"]
+    G2 -- "z_j" --> L
+    classDef io fill:#eef2ff,stroke:#a5b4fc,stroke-width:1px,color:#1f2937
+    classDef norm fill:#fff7ed,stroke:#fdba74,stroke-width:1px,color:#1f2937
+    classDef conv fill:#ecfdf5,stroke:#6ee7b7,stroke-width:1px,color:#1f2937
+    classDef head fill:#fdf2f8,stroke:#f9a8d4,stroke-width:1px,color:#1f2937
+    class X io
+    class T1,T2 norm
+    class F1,F2 conv
+    class G1,G2,L head
 ```
 
-**Color distortion is non-negotiable.** Without it the model cheats by matching color histograms rather than learning semantics - the paper ablates this extensively.
+Downstream tasks use the encoder output `h`, and the projector that produces `z` is discarded after pretraining.
 
----
+## The four components
 
-### 2. Encoder f(·)
-Any backbone (ResNet-50 in the original). Outputs representation `h`.  This is what you keep and fine-tune downstream.
+**Data augmentation** produces the two views of each image, and the paper finds it the most important design decision in SimCLR. The pipeline is a random crop and resize, a horizontal flip, colour jitter, random greyscale, Gaussian blur and normalisation. Colour distortion matters most, because without it the model can match colour histograms and skip learning semantics, which the paper shows in an extensive ablation.
 
----
+**The encoder** `f(·)` can be any backbone (ResNet-50 in the original paper). Its output `h` is the representation that is kept and fine-tuned downstream.
 
-### 3. Projection Head g(·)
-Small 2-layer MLP mapping `h → z`. Used **only during pretraining**, then discarded.
+**The projection head** `g(·)` is a small two-layer MLP that maps `h` to `z` during pretraining only. It absorbs augmentation-specific information and leaves `h` free to encode general semantics, and without it the encoder has to satisfy the contrastive objective directly, which degrades the representation.
 
-**Why it helps:** The projector absorbs augmentation-specific information, freeing `h` to encode general semantics. Without it, the encoder must satisfy the contrastive objective directly, degrading representation quality.
-
-
----
-
-### 4. Normalized Temperature-scaled Cross Entropy (NT-Xent Loss)
-
-For a batch of N images → 2N augmented views total:
-- **Positive pair:** the two views of the same image `(x_i, x_j)`
-- **Negative pairs:** all other 2(N−1) views in the batch - no explicit mining needed
+**The NT-Xent loss** (normalised temperature-scaled cross-entropy) works on a batch of N images and so 2N views. The two views of one image form the positive pair, and the other 2(N−1) views in the batch serve as negatives with no explicit mining.
 
 ```
-l(i,j) = -log [ exp(sim(z_i, z_j) / t)
-              / sum_{k != i} exp(sim(z_i, z_k) / t) ]
+l(i,j) = -log [ exp(sim(z_i, z_j) / τ)
+              / sum_{k != i} exp(sim(z_i, z_k) / τ) ]
 
-where sim(u, v) = (u^T v) / (||u|| ||v||)    (cosine similarity)
+sim(u, v) = uᵀv / (‖u‖ ‖v‖)      cosine similarity
 ```
 
-Where:
-- `sim(u,v) = uᵀv / (‖u‖ ‖v‖)` - cosine similarity
-- `τ` - temperature hyperparameter (paper reports 0.1 as optimal)
-- Denominator sums over all 2N−1 other views
-- Final loss averages over both directions (i→j and j→i)
+The denominator sums over all 2N−1 other views, and the final loss averages both directions (i→j and j→i). It is a softmax cross-entropy whose correct class is the positive pair. The temperature τ sets how sharp the distribution is, so a lower τ weights hard negatives more heavily, and the paper reports 0.1 as the best value. Since more negatives give a better signal, SimCLR needs large batches (4096 to 8192), which is its main weakness against MoCo.
 
-Softmax cross-entropy where the "correct class" is the positive pair. Temperature controls sharpness, meaning lower τ = harder negatives = harder problem.
+## What SimCLR v2 adds
 
-**Critical constraint:** More negatives = better signal → SimCLR requires large batches (4096–8192). This is its primary weakness vs. MoCo.
+Version 2 keeps the loss and framework and changes three things. It uses a larger encoder (a ResNet-152, three times wider), which gives much better representations. Its projector has three layers, and the first layer is kept for fine-tuning. It then uses the pretrained model as a teacher for knowledge distillation, aimed at semi-supervised learning with few labels.
 
----
+## Where SimCLR fits
 
-## SimCLR v2 Additions
+| Method | Year | Negatives | Momentum encoder | Key idea |
+|:--|:--|:--|:--|:--|
+| SimCLR | 2020 | Yes, large batch | No | Simple baseline |
+| MoCo | 2020 | Yes, queue | Yes | Memory-efficient negatives without giant batches |
+| BYOL | 2020 | No | Yes | Predictor and EMA target prevent collapse |
+| SimSiam | 2020 | No | No | Stop-gradient alone, with no momentum |
+| DINO | 2021 | No | Yes | ViT self-distillation, highly transferable features |
+| MAE | 2021 | No | No | Masked reconstruction, now the dominant approach |
 
-Same loss and framework as v1. Three changes:
+The field first moved away from large batches, then from negatives altogether (BYOL, SimSiam), and then from contrastive learning towards masked autoencoders (MAE). Contrastive methods remain central in multimodal work, since CLIP is contrastive.
 
-1. **Larger encoder** - ResNet-152 (3×wider) gives substantially better representations
-2. **Deeper projector** - 3 layers instead of 2; unlike v1, **keep the first layer** when fine-tuning
-3. **Knowledge distillation** - pretrained model as teacher for semi-supervised learning; specifically targets the low-label regime
-
----
-
-## Where SimCLR Fits in SSL
-
-| Method | Year | Negatives | Momentum Encoder | Key Idea |
-|--------|------|-----------|-----------------|----------|
-| **SimCLR** | 2020 | ✅ large batch | ❌ | Simple, clean baseline |
-| **MoCo** | 2020 | ✅ queue | ✅ | Memory-efficient negatives - no giant batches |
-| **BYOL** | 2020 | ❌ | ✅ | No negatives; predictor + EMA target prevents collapse |
-| **SimSiam** | 2020 | ❌ | ❌ | No negatives, no momentum - just stop-gradient |
-| **DINO** | 2021 | ❌ | ✅ | ViT + self-distillation; best transferable features |
-| **MAE** | 2021 | ❌ | ❌ | Masked reconstruction; current dominant paradigm |
-
-**Trajectory:** The field moved away from requiring large batches (SimCLR's bottleneck) → then away from negatives entirely (BYOL, SimSiam) → then away from contrastive learning altogether toward masked autoencoders (MAE).
-
----
-
-## Practical Notes
-
-**Data efficiency:** SSL pretrained on unlabeled data + fine-tune on 1–10% labeled data often matches or exceeds fully supervised training on the full labeled set. This is the core value proposition.
-
-**What to use today:**
-- **DINO** - best off-the-shelf ViT features, excellent for downstream tasks
-- **MAE** - scalable, state of the art for pretraining
-- **SimCLR** - study and implement to understand contrastive learning; not for production
-
----
-
-## Key Takeaways
-
-1. SSL works by maximizing agreement between views of the same image
-2. Augmentation design is as important as architecture
-3. The projector head trick (discard at fine-tune time) is a broadly applicable insight
-4. Large batch requirement is SimCLR's fundamental weakness - solved by MoCo's queue
-5. The field has largely moved to masked autoencoders (MAE), but contrastive methods remain highly relevant in multimodal settings (CLIP is contrastive)
+Self-supervised pretraining on unlabelled data followed by fine-tuning on 1-10% of the labels often matches or beats full supervision on the whole labelled set, which is the main reason to use it. Today DINO gives the best off-the-shelf ViT features and MAE scales best for pretraining, while SimCLR remains the clearest method for understanding contrastive learning.

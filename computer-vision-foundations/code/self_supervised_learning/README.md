@@ -18,6 +18,7 @@ This implementation reproduces the core SimCLR pipeline end-to-end: the encoder,
 ## Architecture
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"lineColor": "#94a3b8", "fontSize": "14px", "primaryTextColor": "#1f2937", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart LR
     X["Input image"] --> A1["Augmentation 1"]
     X --> A2["Augmentation 2"]
@@ -28,11 +29,21 @@ flowchart LR
     H1 --> G["g(·) Projection head<br/>MLP, 512 → 512 → 512"]
     H2 --> G
     G --> L["NT-Xent loss"]
+    classDef io fill:#eef2ff,stroke:#a5b4fc,stroke-width:1px,color:#1f2937
+    classDef conv fill:#ecfdf5,stroke:#6ee7b7,stroke-width:1px,color:#1f2937
+    classDef norm fill:#fff7ed,stroke:#fdba74,stroke-width:1px,color:#1f2937
+    classDef pool fill:#f5f3ff,stroke:#c4b5fd,stroke-width:1px,color:#1f2937
+    classDef head fill:#fdf2f8,stroke:#f9a8d4,stroke-width:1px,color:#1f2937
+    class X io
+    class A1,A2 norm
+    class E1,E2 conv
+    class H1,H2 pool
+    class G,L head
 ```
 
 **Encoder, `f(·)`:** ResNet-18 with the final classification head removed, producing 512-dimensional representations. Weights are shared across both augmented views.
 
-**Projection Head, `g(·)`:** A 2-layer MLP (Linear → BN → ReLU → Linear) mapping encoder output to the contrastive embedding space. The projection head is discarded entirely after pretraining; only the encoder is retained for downstream use. This design choice, shown by the authors to be critical, means the encoder is never directly optimized for the contrastive objective. It learns representations that are useful *beyond* the pretraining task.
+**Projection Head, `g(·)`:** A 2-layer MLP (Linear → BN → ReLU → Linear) mapping encoder output to the contrastive embedding space. The projection head is discarded entirely after pretraining; only the encoder is retained for downstream use. This design choice, shown by the authors to be critical, means the encoder is never directly optimised for the contrastive objective. It learns representations that are useful *beyond* the pretraining task.
 
 **Augmentation Pipeline:** Random resized crop, colour jitter (strength s=0.5), random greyscale, Gaussian blur, and random horizontal flip, applied independently to each view. Augmentation is the most consequential design decision in SimCLR; the choice and composition of transforms directly determines what invariances the encoder learns.
 
@@ -63,7 +74,7 @@ The loss exhibits the expected behaviour: rapid initial descent as the encoder l
 
 ## Linear evaluation
 
-Following the standard protocol (Chen et al., Appendix B.9), the encoder is frozen after pretraining and a single `nn.Linear(512, 10)` layer is trained on labeled CIFAR-10 for 90 epochs using SGD with Nesterov momentum and no weight decay. No encoder gradients are computed during this stage.
+Following the standard protocol (Chen et al., Appendix B.9), the encoder is frozen after pretraining and a single `nn.Linear(512, 10)` layer is trained on labelled CIFAR-10 for 90 epochs using SGD with Nesterov momentum and no weight decay. No encoder gradients are computed during this stage.
 
 This evaluation is deliberately conservative. The linear classifier has no capacity to compensate for weak representations. It can only linearly separate what the encoder has already learned to distinguish. A high linear evaluation accuracy is therefore a strong signal that the learned representations are semantically meaningful and well-structured.
 

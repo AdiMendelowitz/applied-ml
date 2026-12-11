@@ -1,4 +1,4 @@
-# Architecture Benchmark — Linear Probe on CIFAR-10
+# Architecture benchmark with a linear probe on CIFAR-10
 
 **Protocol:** Frozen pretrained backbone (ImageNet weights via timm) + logistic regression (C=0.316, L2-normalised features). Input resized to 224×224. Inference time: median over 200 runs, batch=1, CPU.
 

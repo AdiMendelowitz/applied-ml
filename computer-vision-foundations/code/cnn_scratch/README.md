@@ -80,12 +80,21 @@ The network gets 41 of the 1,000 test images wrong. The most frequent confusions
 ## Architecture
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"lineColor": "#94a3b8", "fontSize": "14px", "primaryTextColor": "#1f2937", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart TD
     IN["Input<br/>(batch, 1, 28, 28)"] --> C1["Conv2D(1→8, 3×3, pad=1)<br/>ReLU<br/>MaxPool2D(2×2)"]
     C1 -- "(batch, 8, 14, 14)" --> C2["Conv2D(8→16, 3×3, pad=1)<br/>ReLU<br/>MaxPool2D(2×2)"]
     C2 -- "(batch, 16, 7, 7)" --> F["Flatten"]
     F -- "(batch, 784)" --> D["Dense(784 → 128)<br/>ReLU<br/>Dense(128 → 10)<br/>Softmax"]
     D --> OUT["(batch, 10) class probabilities"]
+    classDef io fill:#eef2ff,stroke:#a5b4fc,stroke-width:1px,color:#1f2937
+    classDef conv fill:#ecfdf5,stroke:#6ee7b7,stroke-width:1px,color:#1f2937
+    classDef pool fill:#f5f3ff,stroke:#c4b5fd,stroke-width:1px,color:#1f2937
+    classDef head fill:#fdf2f8,stroke:#f9a8d4,stroke-width:1px,color:#1f2937
+    class IN,OUT io
+    class C1,C2 conv
+    class F pool
+    class D head
 ```
 
 The network has about 103,000 parameters, most of them in the dense layers.

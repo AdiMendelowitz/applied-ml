@@ -9,7 +9,7 @@ requires further computation.
 ## Architecture Benchmark
 
 Linear probe evaluation over frozen ImageNet pretrained backbones (via timm). Features
-are L2-normalized before a logistic regression classifier (C=0.316). Inference times are
+are L2-normalised before a logistic regression classifier (C=0.316). Inference times are
 single-image CPU medians over 200 runs. Dataset: CIFAR-10, images resized to 224 x 224.
 
 Source: experiments/experiments/architecture_benchmark.md
@@ -47,7 +47,7 @@ Source: code/compression/README.md
 Pruning latency is identical to the FP32 baseline because L1 unstructured sparsity
 produces no CPU speedup without sparse compute kernels. Dynamic INT8 applies only to the
 final Linear layer (5,120 of 11.17M parameters), so no size reduction occurs and
-dequantization overhead increases latency.
+dequantisation overhead increases latency.
 
 ---
 
@@ -67,7 +67,7 @@ Source: code/detection/yolov8_pcb.md
 | Recall | 0.9837 |
 
 Inference speed: 3.9ms per image on Tesla T4. The 0.39 gap between mAP@0.5 and
-mAP@0.5:0.95 reflects difficulty in tight box localization for small defects
+mAP@0.5:0.95 reflects difficulty in tight box localisation for small defects
 (approximately 3-7% of image width).
 
 ---

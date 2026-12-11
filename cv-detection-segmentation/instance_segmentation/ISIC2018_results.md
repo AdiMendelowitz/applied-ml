@@ -1,49 +1,27 @@
-# ISIC 2018 Skin Lesion Analysis: Experimental Results
+# ISIC 2018 skin lesion analysis experimental results
 
-**Dataset:** ISIC 2018 Challenge (Codella et al., arXiv:1902.03368, 2019)
-**Underlying data:** HAM10000 (Tschandl et al., Scientific Data, 2018)
-**Kaggle sources:**
+Experiments on the ISIC 2018 Challenge (Codella et al., arXiv:1902.03368, 2019), whose images come from HAM10000 (Tschandl et al., Scientific Data, 2018). The Kaggle copies used are:
+
 - Task 1: `tschandl/isic2018-challenge-task1-data-segmentation`
 - Task 3: `kmader/skin-cancer-mnist-ham10000`
 
----
+## Task 1: lesion segmentation
 
-## Task 1: Lesion Segmentation
+### Problem set-up
 
-### Problem Setup
+The task is to produce a binary segmentation mask delineating the lesion boundary for each dermoscopic image.
 
-**Objective:** Produce a binary segmentation mask delineating the lesion boundary
-for each dermoscopic image.
+The primary metric is the thresholded Jaccard index (T = 0.65). Standard IoU is computed per image; values below T = 0.65 are set to zero before averaging across the validation set. The threshold was derived from inter-observer variability on the 2016 challenge data, where the minimum pairwise annotator agreement was 0.743. This formulation penalises gross segmentation failures more directly than mean IoU.
 
-**Primary metric:** Thresholded Jaccard index (T = 0.65). Standard IoU is computed
-per image; values below T = 0.65 are set to zero before averaging across the
-validation set. The threshold was derived from inter-observer variability on the
-2016 challenge data, where the minimum pairwise annotator agreement was 0.743.
-This formulation penalises gross segmentation failures more directly than mean IoU.
+The data has 2,594 training images with ground-truth binary masks. An 80/20 random split yielded approximately 2,075 training images and 519 validation images. No official validation split is provided by the challenge.
 
-**Dataset split:** 2,594 training images with ground-truth binary masks. An 80/20
-random split yielded approximately 2,075 training images and 519 validation images.
-No official validation split is provided by the challenge.
+The model is Mask R-CNN with a ResNet-50-FPN backbone pretrained on COCO (`torchvision.models.detection.maskrcnn_resnet50_fpn`, `weights=MaskRCNN_ResNet50_FPN_Weights.DEFAULT`). Both the box predictor head and the mask predictor head were replaced for 2 output classes (background and lesion). The backbone and FPN weights were retained from COCO pretraining. Bounding boxes were derived programmatically from the tight bounding rectangle of each ground-truth mask at dataset load time, as required by the Mask R-CNN target format.
 
-**Architecture:** Mask R-CNN with a ResNet-50-FPN backbone pretrained on COCO
-(`torchvision.models.detection.maskrcnn_resnet50_fpn`,
-`weights=MaskRCNN_ResNet50_FPN_Weights.DEFAULT`). Both the box predictor head
-and the mask predictor head were replaced for 2 output classes (background and
-lesion). The backbone and FPN weights were retained from COCO pretraining.
-Bounding boxes were derived programmatically from the tight bounding rectangle
-of each ground-truth mask at dataset load time, as required by the Mask R-CNN
-target format.
+Images and masks are resized to 512 x 512. Mask pixels above 127 count as foreground, and no colour normalisation is applied, since the COCO-pretrained Mask R-CNN expects values in [0, 1] without ImageNet normalisation.
 
-**Preprocessing:** Images and masks resized to 512 x 512. Mask pixels with value
-> 127 treated as foreground. No colour normalisation applied (COCO-pretrained
-Mask R-CNN expects values in [0, 1] without ImageNet normalisation).
+Every run augments with a random horizontal flip, applied jointly to image, mask, and bounding box.
 
-**Augmentation (all runs):** Random horizontal flip applied jointly to image,
-mask, and bounding box.
-
----
-
-### Run Summary
+### Run summary
 
 | Run | Epochs | lr_step_size | score_thresh | Best Jaccard | Best Epoch |
 |-----|--------|-------------|-------------|-------------|------------|
@@ -53,17 +31,16 @@ mask, and bounding box.
 | 4 | 20 | 7 | 0.5 | 0.7764 | 16 |
 | 5 | 20 | 7 | 0.5 | **0.7822** | 16 |
 
-All runs used: AdamW, `lr=5e-4`, `weight_decay=1e-4`, `lr_gamma=0.5`,
-`batch_size=4`, `img_size=512`.
+All runs used AdamW, `lr=5e-4`, `weight_decay=1e-4`, `lr_gamma=0.5`, `batch_size=4`, `img_size=512`.
 
-**Reported result:** 0.7822 (Run 5, best across all runs).
-**Estimated variance:** 0.780 +/- 0.003 across identical configurations (Runs 1, 4, and 5).
+The reported result is 0.7822 (Run 5, the best of all runs), and identical configurations (Runs 1, 4 and 5) vary by about 0.780 +/- 0.003.
 
----
+### Run 1: baseline
 
-### Run 1: Baseline
+The learning rate steps from `5e-4` to `2.5e-4` at epoch 7 and to `1.25e-4` at epoch 14.
 
-**LR schedule:** `5e-4` -> `2.5e-4` (epoch 7) -> `1.25e-4` (epoch 14).
+<details>
+<summary>Per-epoch log</summary>
 
 | Epoch | Train Loss | Loss Mask | Loss Box | Loss Cls | Val Jaccard |
 |-------|-----------|-----------|----------|----------|-------------|
@@ -88,13 +65,14 @@ All runs used: AdamW, `lr=5e-4`, `weight_decay=1e-4`, `lr_gamma=0.5`,
 | 19 | 0.1955 | 0.1346 | 0.0378 | 0.0185 | **0.7803** |
 | 20 | 0.1885 | 0.1299 | 0.0365 | 0.0178 | 0.7570 |
 
----
+</details>
 
-### Run 2: Extended Training (resume from epoch 19)
+### Run 2: extended training (resumed from epoch 19)
 
-Run 1's checkpoint was loaded and training continued for 15 additional epochs
-(20-34). The LR at resume was `1.25e-4`, decaying further to `6.25e-5` at
-epoch 21 and `3.125e-5` at epoch 28.
+Run 1's checkpoint was loaded and training continued for 15 additional epochs (20-34). The LR at resume was `1.25e-4`, decaying further to `6.25e-5` at epoch 21 and `3.125e-5` at epoch 28.
+
+<details>
+<summary>Per-epoch log</summary>
 
 | Epoch | Train Loss | Val Jaccard |
 |-------|-----------|-------------|
@@ -104,16 +82,16 @@ epoch 21 and `3.125e-5` at epoch 28.
 | 28 | 0.1452 | 0.7612 |
 | 34 | 0.1345 | 0.7575 |
 
-**Outcome:** No improvement over Run 1. Validation Jaccard oscillated in the
-0.760-0.775 range despite continued decrease in training loss, confirming the
-model had reached its capacity ceiling.
+</details>
 
----
+Run 2 brought no improvement over Run 1. Validation Jaccard oscillated in the 0.760-0.775 range despite continued decrease in training loss, confirming the model had reached its capacity ceiling.
 
-### Run 3: Modified LR Schedule
+### Run 3: modified LR schedule
 
-**Changes:** `lr_step_size=10` (from 7), `score_threshold=0.3` (from 0.5).
-**LR schedule:** `5e-4` -> `2.5e-4` (epoch 10) -> `1.25e-4` (epoch 20).
+Run 3 changes `lr_step_size` from 7 to 10 and `score_threshold` from 0.5 to 0.3, so the learning rate steps from `5e-4` to `2.5e-4` at epoch 10 and to `1.25e-4` at epoch 20.
+
+<details>
+<summary>Per-epoch log</summary>
 
 | Epoch | Train Loss | Val Jaccard |
 |-------|-----------|-------------|
@@ -124,12 +102,14 @@ model had reached its capacity ceiling.
 | 15 | 0.2390 | 0.7701 |
 | 20 | 0.2155 | 0.7715 |
 
-**Outcome:** Best Jaccard 0.7796, marginally below Run 1. Neither the modified
-LR step size nor the lower detection threshold produced meaningful improvement.
+</details>
 
----
+The best Jaccard, 0.7796, sits marginally below Run 1. Neither the modified LR step size nor the lower detection threshold produced meaningful improvement.
 
-### Run 4: Replication of Run 1 Configuration
+### Run 4: replication of the Run 1 configuration
+
+<details>
+<summary>Per-epoch log</summary>
 
 | Epoch | Train Loss | Loss Mask | Loss Box | Loss Cls | Val Jaccard |
 |-------|-----------|-----------|----------|----------|-------------|
@@ -154,16 +134,16 @@ LR step size nor the lower detection threshold produced meaningful improvement.
 | 19 | 0.2266 | 0.1531 | 0.0454 | 0.0225 | 0.7709 |
 | 20 | 0.2145 | 0.1465 | 0.0426 | 0.0202 | 0.7728 |
 
-**Outcome:** Best Jaccard 0.7764. The 0.0039-point gap relative to Run 1
-reflects natural stochasticity from random data splitting rather than a
-meaningful performance difference.
+</details>
 
----
+The best Jaccard is 0.7764. The 0.0039-point gap relative to Run 1 reflects natural stochasticity from random data splitting rather than a meaningful performance difference.
 
-### Run 5: Replication of Run 1 Configuration (new best)
+### Run 5: replication of the Run 1 configuration (new best)
 
-Clean replication of Runs 1 and 4's exact configuration to further characterise
-variance and confirm the result ceiling.
+Clean replication of Runs 1 and 4's exact configuration to further characterise variance and confirm the result ceiling.
+
+<details>
+<summary>Per-epoch log</summary>
 
 | Epoch | Train Loss | Loss Mask | Loss Box | Loss Cls | Val Jaccard |
 |-------|-----------|-----------|----------|----------|-------------|
@@ -188,60 +168,33 @@ variance and confirm the result ceiling.
 | 19 | 0.2072 | 0.1451 | 0.0387 | 0.0183 | 0.7764 |
 | 20 | 0.2005 | 0.1403 | 0.0375 | 0.0177 | 0.7764 |
 
+</details>
+
 ![Training curves](outputs/task1/training_curves.png)
-**Outcome:** Best Jaccard 0.7822, a new overall best. Training loss falls
-monotonically from 0.557 to 0.200 with no instability. Epoch 7 shows the
-characteristic StepLR dip (0.653) following the first LR decay at epoch 7,
-with full recovery by epoch 8 (0.752). The 46 images scoring zero out of 519
-(8.9%) matches the documented failure rate from the challenge literature.
 
-**Validation evaluation:** 519 images evaluated. Mean thresholded Jaccard
-(T=0.65): 0.7822. Images scoring zero (IoU < 0.65): 46 / 519 (8.9%).
+The best Jaccard, 0.7822, is a new overall best. Training loss falls monotonically from 0.557 to 0.200 with no instability. Epoch 7 shows the characteristic StepLR dip (0.653) following the first LR decay at epoch 7, with full recovery by epoch 8 (0.752). The 46 images scoring zero out of 519 (8.9%) matches the documented failure rate from the challenge literature.
 
----
+Across all 519 validation images the mean thresholded Jaccard (T=0.65) is 0.7822, and 46 of the 519 (8.9%) score zero (IoU < 0.65).
 
-### Qualitative Analysis
+### Qualitative analysis
 
-Six validation cases from Run 5, sampled evenly from worst to best IoU.
-Error map convention: green = true positive, red = false positive (predicted
-lesion, actually background), blue = false negative (missed lesion pixel).
+These six validation cases from Run 5 are sampled evenly from worst to best IoU. In the error maps green marks a true positive, red = false positive (predicted lesion, actually background), blue = false negative (missed lesion pixel).
 
 ![Segmentation examples](outputs/task1/segmentation_examples_task1.png)
 
+Row 1 is the worst case (IoU below T=0.65, Jaccard 0.000). The image contains a ruler artefact along the bottom edge. The model produces no detection above the confidence threshold, leaving an all-zero predicted mask. The entire lesion region appears as false negative (blue). This is the primary documented failure mode, consistent with Codella et al. (2019).
 
-**Row 1 (worst case, IoU below T=0.65, Jaccard=0.000):** Image contains a
-ruler artefact along the bottom edge. The model produces no detection above
-the confidence threshold, leaving an all-zero predicted mask. The entire lesion
-region appears as false negative (blue). This is the primary documented failure
-mode, consistent with Codella et al. (2019).
+Row 2 is a borderline small lesion, which is correctly localised. The error map shows a predominantly green core with a thin boundary disagreement ring, the model slightly under-segments the lesion perimeter.
 
-**Row 2 (small lesion, borderline):** Small isolated lesion correctly localised.
-The error map shows a predominantly green core with a thin boundary disagreement
-ring -- the model slightly under-segments the lesion perimeter.
+Row 3 is an irregularly shaped lesion, also correctly localised. The predicted mask is smoother than the ground-truth contour (which has jagged edges from dermoscopy annotation). Red pixels at the boundary are false positives where the prediction extends beyond the annotated contour; blue pixels indicate the reverse. This reflects annotator-model boundary disagreement rather than localisation failure.
 
-**Row 3 (irregular boundary):** Correct localisation of an irregularly-shaped
-lesion. The predicted mask is smoother than the ground-truth contour (which has
-jagged edges from dermoscopy annotation). Red pixels at the boundary are false
-positives where the prediction extends beyond the annotated contour; blue pixels
-indicate the reverse. This reflects annotator-model boundary disagreement rather
-than localisation failure.
+Row 4 is a small lesion segmented correctly despite a ruler visible in the image. The model generalises past the artefact in this case, in contrast to Row 1 where the detection fails entirely.
 
-**Row 4 (small lesion with ruler):** Small lesion correctly segmented despite a
-ruler visible in the image. The model generalises past the artefact in this case,
-in contrast to Row 1 where the detection fails entirely.
+Row 5 is a correct prediction on a lesion with heavy hair coverage. The error map shows a large green core with a narrow boundary ring, indicating accurate localisation with minor edge imprecision.
 
-**Row 5 (hair artefacts, good result):** Correct prediction on a lesion with
-heavy hair coverage. The error map shows a large green core with a narrow
-boundary ring, indicating accurate localisation with minor edge imprecision.
+Row 6, the best case, is a near-perfect segmentation of a large lesion. The error map is predominantly green with only a thin red/blue ring at the contour, consistent with sub-pixel boundary disagreement between prediction and ground-truth annotation.
 
-**Row 6 (best case):** Near-perfect segmentation of a large lesion. The error
-map is predominantly green with only a thin red/blue ring at the contour,
-consistent with sub-pixel boundary disagreement between prediction and
-ground-truth annotation.
-
----
-
-### Comparison to Challenge Baseline
+### Comparison to the challenge baseline
 
 | Method | Thresholded Jaccard |
 |--------|-------------------|
@@ -249,63 +202,33 @@ ground-truth annotation.
 | This work (Run 5, best) | 0.7822 |
 | Gap | -0.020 |
 
-The 2.0 percentage point gap was achieved with a standard ResNet-50-FPN
-backbone, horizontal flip augmentation only, no test-time augmentation,
-and no ensemble.
+The 2.0 percentage point gap was achieved with a standard ResNet-50-FPN backbone, horizontal flip augmentation only, no test-time augmentation, and no ensemble.
 
----
+### Analysis and conclusions
 
-### Analysis and Conclusions
+Across five runs, performance consistently converged to 0.780 +/- 0.003. The following conclusions are supported by the experimental evidence.
 
-Across five runs, performance consistently converged to 0.780 +/- 0.003.
-The following conclusions are supported by the experimental evidence.
+The LR schedule and detection threshold are not limiting factors. Testing two step sizes (7 and 10) and two score thresholds (0.5 and 0.3) produced no meaningful difference. Extending training beyond the peak epoch confirmed the model reached its capacity ceiling rather than being starved of training time.
 
-**The LR schedule and detection threshold are not limiting factors.** Testing
-two step sizes (7 and 10) and two score thresholds (0.5 and 0.3) produced no
-meaningful difference. Extending training beyond the peak epoch confirmed the
-model reached its capacity ceiling rather than being starved of training time.
+Result variance is driven by random data splitting, not configuration sensitivity. Three runs on identical configurations (Runs 1, 4, 5) produced 0.7803, 0.7764, and 0.7822, a range of 0.0058. This is consistent with stochastic variation from the 80/20 random split rather than any sensitivity to initialisation.
 
-**Result variance is driven by random data splitting, not configuration
-sensitivity.** Three runs on identical configurations (Runs 1, 4, 5) produced
-0.7803, 0.7764, and 0.7822 -- a range of 0.006pp. This is consistent with
-stochastic variation from the 80/20 random split rather than any sensitivity
-to initialisation.
+The bottleneck is augmentation breadth and backbone capacity. The most impactful paths to improvement would be: (1) adding colour jitter, random rotation, and elastic deformation to address acquisition device variability; (2) upgrading to `maskrcnn_resnet50_fpn_v2`, which incorporates updated training recipes; or (3) test-time augmentation with horizontal flip averaging.
 
-**The bottleneck is augmentation breadth and backbone capacity.** The most
-impactful paths to improvement would be: (1) adding colour jitter, random
-rotation, and elastic deformation to address acquisition device variability;
-(2) upgrading to `maskrcnn_resnet50_fpn_v2`, which incorporates updated
-training recipes; or (3) test-time augmentation with horizontal flip averaging.
+## Task 3: disease classification
 
----
+### Problem set-up
 
-## Task 3: Disease Classification
+The task is to classify dermoscopic images into seven classes: melanocytic nevus (NV), melanoma (MEL), benign keratosis (BKL), basal cell carcinoma (BCC), actinic keratosis (AKIEC), vascular lesion (VASC), and dermatofibroma (DF).
 
-### Problem Setup
+The primary metric is balanced accuracy (mean per-class recall), following Codella et al. (2019). Standard accuracy is not reported as the primary metric because NV constitutes 66.9% of training images.
 
-**Objective:** 7-class classification of dermoscopic images into: melanocytic
-nevus (NV), melanoma (MEL), benign keratosis (BKL), basal cell carcinoma (BCC),
-actinic keratosis (AKIEC), vascular lesion (VASC), and dermatofibroma (DF).
+The model is EfficientNet-B0 (`timm`, ImageNet pretrained) with the classification head replaced for 7 output classes via `timm.create_model`. Run 7 uses EfficientNet-B3 with identical head replacement.
 
-**Primary metric:** Balanced accuracy (mean per-class recall), per Codella et al.
-(2019). Standard accuracy is not reported as the primary metric because NV
-constitutes 66.9% of training images.
+Class imbalance is handled by weighted cross-entropy with per-class weights `weight_c = total / (num_classes * count_c)`. The NV/DF imbalance ratio is approximately 58:1.
 
-**Architecture:** EfficientNet-B0 (`timm`, ImageNet pretrained) with the
-classification head replaced for 7 output classes via `timm.create_model`.
-Run 7 uses EfficientNet-B3 with identical head replacement.
+The data is split 80/20 at lesion level, stratified on `lesion_id`. The same lesion appears multiple times in HAM10000 with different crops; splitting on `image_id` would leak lesion information into validation and inflate metrics.
 
-**Class imbalance handling:** Weighted cross-entropy with per-class weights
-`weight_c = total / (num_classes * count_c)`. The NV/DF imbalance ratio is
-approximately 58:1.
-
-**Data split:** Lesion-level stratified 80/20 split on `lesion_id`. The same
-lesion appears multiple times in HAM10000 with different crops; splitting on
-`image_id` would leak lesion information into validation and inflate metrics.
-
----
-
-### Run Summary
+### Run summary
 
 | Run | Config | Best Bal Acc | Best Epoch |
 |-----|--------|-------------|------------|
@@ -317,33 +240,24 @@ lesion appears multiple times in HAM10000 with different crops; splitting on
 | 6 | Focal loss gamma=2.0, Run 4 config, 25ep | 0.7376 | 20 |
 | 7 | EfficientNet-B3, weighted CE, Run 4 config, 25ep | **0.7498** | 10 |
 
-*Run 1 was continued beyond 20 epochs via checkpoint resume; epoch 23 refers
-to the global epoch number across both sessions.
+*Run 1 was continued beyond 20 epochs via checkpoint resume; epoch 23 refers to the global epoch number across both sessions.
 
-**Augmentation (Runs 1-3):** Random horizontal flip, random vertical flip,
-ColorJitter (brightness=0.2, contrast=0.2, saturation=0.1). torchvision transforms.
+Runs 1 to 3 augment with torchvision transforms, a random horizontal flip, a random vertical flip and ColorJitter (brightness=0.2, contrast=0.2, saturation=0.1).
 
-**Augmentation (Runs 4-7):** albumentations pipeline -- horizontal flip,
-vertical flip, Rotate(limit=180), RandomResizedCrop(scale=0.7-1.0),
-ColorJitter, GaussianBlur, ISONoise, CoarseDropout (simulates hair and ruler
-artefacts per Codella et al., 2019).
+Runs 4 to 7 use an albumentations pipeline with a horizontal flip, vertical flip, Rotate(limit=180), RandomResizedCrop(scale=0.7-1.0), ColorJitter, GaussianBlur, ISONoise, CoarseDropout (simulates hair and ruler artefacts per Codella et al., 2019).
 
-**Training constants (Runs 1-3):** AdamW, StepLR(step=7, gamma=0.5),
-batch_size=32, img_size=224, weighted CrossEntropyLoss.
+Runs 1 to 3 train with AdamW, StepLR(step=7, gamma=0.5), batch_size=32, img_size=224, weighted CrossEntropyLoss.
 
-**Training constants (Runs 4-7):** AdamW, progressive unfreezing (head-only
-for epochs 1-5 at lr_head=1e-3, full network from epoch 6 at lr=3e-4),
-CosineAnnealingLR, drop_rate=0.4, weight_decay=1e-3, batch_size=32,
-img_size=224, weighted CrossEntropyLoss (focal loss in Run 6).
+Runs 4 to 7 train with AdamW, progressive unfreezing (head-only for epochs 1-5 at lr_head=1e-3, full network from epoch 6 at lr=3e-4), CosineAnnealingLR, drop_rate=0.4, weight_decay=1e-3, batch_size=32, img_size=224, weighted CrossEntropyLoss (focal loss in Run 6).
 
----
+### Run 1: baseline
 
-### Run 1: Baseline
+Run 1 uses `lr=1e-4`, `weight_decay=1e-4` and no dropout.
 
-**Configuration:** `lr=1e-4`, `weight_decay=1e-4`, no dropout.
+The first 16 epochs were run in a prior session. The log below covers the resumed portion (epochs 17-36).
 
-The first 16 epochs were run in a prior session. The log below covers the
-resumed portion (epochs 17-36).
+<details>
+<summary>Per-epoch log</summary>
 
 | Epoch | Train Loss | Val Loss | Val Acc | Val Bal Acc |
 |-------|-----------|---------|---------|------------|
@@ -354,7 +268,9 @@ resumed portion (epochs 17-36).
 | 28 | 0.0199 | 0.7782 | 0.8055 | 0.6621 |
 | 36 | 0.0489 | 0.7844 | 0.8065 | 0.6709 |
 
-**Per-class recall at best checkpoint (epoch 23):**
+</details>
+
+Per-class recall at best checkpoint (epoch 23):
 
 | Class | Recall | N val |
 |-------|--------|-------|
@@ -367,21 +283,14 @@ resumed portion (epochs 17-36).
 | vasc  | 0.7188 | 32 |
 | **Balanced accuracy** | **0.6863** | |
 
-**Diagnosis:** Severe overfitting. Train loss collapsed to approximately 0.02
-while val loss remained approximately 0.78. MEL recall of 0.477 -- the
-clinically most critical class -- indicates the model defaulted heavily toward
-the NV majority class despite weighted loss. The model memorised training data
-without learning generalisable discriminative features.
+Run 1 overfits severely. Train loss collapsed to approximately 0.02 while val loss remained approximately 0.78. MEL recall of 0.477, the clinically most critical class, indicates the model defaulted heavily toward the NV majority class despite weighted loss. The model memorised training data without learning generalisable discriminative features.
 
----
+### Run 2: regularised configuration
 
-### Run 2: Regularised Configuration
+Run 2 makes three changes at once to counter Run 1's overfitting: (1) `drop_rate=0.4`, the standard EfficientNet-B0 dropout rate from Tan and Le (2019); (2) `weight_decay=1e-3`, 10x stronger L2 regularisation; (3) `lr=3e-4`, a higher initial LR to prevent early collapse into a memorisation regime.
 
-**Motivation:** Three simultaneous changes to address Run 1's overfitting:
-(1) `drop_rate=0.4`, the standard EfficientNet-B0 dropout rate from Tan and
-Le (2019); (2) `weight_decay=1e-3`, 10x stronger L2 regularisation; (3)
-`lr=3e-4`, a higher initial LR to prevent early collapse into a memorisation
-regime.
+<details>
+<summary>Per-epoch log</summary>
 
 | Epoch | Train Loss | Val Loss | Val Acc | Val Bal Acc |
 |-------|-----------|---------|---------|------------|
@@ -406,7 +315,9 @@ regime.
 | 19 | 0.0616 | 0.8376 | 0.8226 | 0.7084 |
 | 20 | 0.0651 | 0.8787 | 0.8100 | 0.6955 |
 
-**Per-class recall at best checkpoint (epoch 6):**
+</details>
+
+Per-class recall at best checkpoint (epoch 6):
 
 | Class | Recall | N val |
 |-------|--------|-------|
@@ -419,21 +330,14 @@ regime.
 | vasc  | 0.8125 | 32 |
 | **Balanced accuracy** | **0.7441** | |
 
-**Outcome:** 5.8 percentage point improvement in balanced accuracy over Run 1.
-MEL recall improved from 0.477 to 0.619. NV recall decreased from 0.904 to
-0.791, reflecting a healthier trade-off between majority and minority classes.
-DF recall improved from 0.607 to 0.857. The model still overfits -- train loss
-reaches 0.065 while val loss stays near 0.79 -- but generalises substantially
-better. The peak at epoch 6 followed by 14 epochs without further improvement
-indicates the StepLR decay schedule is not well matched to this regularisation
-strength.
+Balanced accuracy improves by 5.8 percentage points over Run 1. MEL recall improved from 0.477 to 0.619. NV recall decreased from 0.904 to 0.791, reflecting a healthier trade-off between majority and minority classes. DF recall improved from 0.607 to 0.857. The model still overfits, train loss reaches 0.065 while val loss stays near 0.79, but generalises substantially better. The peak at epoch 6 followed by 14 epochs without further improvement indicates the StepLR decay schedule is not well matched to this regularisation strength.
 
----
+### Run 3: replication of the Run 2 configuration
 
-### Run 3: Replication of Run 2 Configuration
+A clean rerun of Run 2's exact configuration to estimate variance and confirm the result.
 
-A clean rerun of Run 2's exact configuration to estimate variance and confirm
-the result.
+<details>
+<summary>Per-epoch log</summary>
 
 | Epoch | Train Loss | Val Loss | Val Acc | Val Bal Acc |
 |-------|-----------|---------|---------|------------|
@@ -458,7 +362,9 @@ the result.
 | 19 | 0.0756 | 0.8185 | 0.8130 | 0.6917 |
 | 20 | 0.0716 | 0.8489 | 0.8050 | 0.6736 |
 
-**Per-class recall at best checkpoint (epoch 7):**
+</details>
+
+Per-class recall at best checkpoint (epoch 7):
 
 | Class | Recall | N val |
 |-------|--------|-------|
@@ -471,28 +377,16 @@ the result.
 | vasc  | 0.8438 | 32 |
 | **Balanced accuracy** | **0.7233** | |
 
-**Outcome:** Best balanced accuracy 0.7233, 2.1 percentage points below Run 2.
-The gap between runs on identical configuration (0.7441 vs 0.7233) reflects
-meaningful variance from the stochastic data split and training dynamics. MEL
-recall of 0.573 is between Runs 1 and 2, confirming the regularisation strategy
-is directionally correct but the result is sensitive to initialisation and split
-composition.
+The best balanced accuracy, 0.7233, is 2.1 percentage points below Run 2. The gap between runs on identical configuration (0.7441 vs 0.7233) reflects meaningful variance from the stochastic data split and training dynamics. MEL recall of 0.573 is between Runs 1 and 2, confirming the regularisation strategy is directionally correct but the result is sensitive to initialisation and split composition.
 
----
+### Run 4: augmentation, progressive unfreezing and cosine LR (20 epochs)
 
-### Run 4: Augmentation + Progressive Unfreezing + Cosine LR (20 epochs)
+Run 4 targets the three root causes found in Runs 1 to 3: (1) weak augmentation failing to generalise across acquisition devices; (2) StepLR creating a learning cliff at epoch 7 that prevented recovery after early overfitting; (3) backbone fine-tuning from the first epoch competing with head initialisation.
 
-**Motivation:** Address the three root causes identified in Runs 1-3: (1) weak
-augmentation failing to generalise across acquisition devices; (2) StepLR
-creating a learning cliff at epoch 7 that prevented recovery after early
-overfitting; (3) backbone fine-tuning from the first epoch competing with
-head initialisation.
+Compared with Run 3, it changes four things: - albumentations pipeline replacing torchvision transforms - Progressive unfreezing: head-only for epochs 1-5, full network from epoch 6 - CosineAnnealingLR replacing StepLR - 20 epochs total
 
-**Changes from Run 3:**
-- albumentations pipeline replacing torchvision transforms
-- Progressive unfreezing: head-only for epochs 1-5, full network from epoch 6
-- CosineAnnealingLR replacing StepLR
-- 20 epochs total
+<details>
+<summary>Per-epoch log</summary>
 
 | Epoch | Train Loss | Val Loss | Val Acc | Val Bal Acc |
 |-------|-----------|---------|---------|------------|
@@ -506,7 +400,9 @@ head initialisation.
 | 15 | 0.4591 | 0.7149 | 0.7579 | **0.7319** |
 | 20 | 0.3187 | 0.6719 | 0.7860 | 0.7187 |
 
-**Per-class recall at best checkpoint (epoch 15):**
+</details>
+
+Per-class recall at best checkpoint (epoch 15):
 
 | Class | Recall | N val |
 |-------|--------|-------|
@@ -519,21 +415,14 @@ head initialisation.
 | vasc  | 0.8750 | 32 |
 | **Balanced accuracy** | **0.7319** | |
 
-**Outcome:** Best balanced accuracy 0.7319, above Run 3 (0.7233). Val loss was
-still declining at epoch 20 (0.672, the lowest of any run to that point) and
-val accuracy reached 0.786, indicating the model had not converged. BKL recall
-remained below Run 2 (0.633 vs 0.702), while DF improved to 0.786 and VASC to
-0.875. The epoch 6 dip in val balanced accuracy (0.614) reflects the backbone
-unfreezing disturbing the head's calibration transiently before joint
-fine-tuning stabilised.
+The best balanced accuracy, 0.7319, is above Run 3 (0.7233). Val loss was still declining at epoch 20 (0.672, the lowest of any run to that point) and val accuracy reached 0.786, indicating the model had not converged. BKL recall remained below Run 2 (0.633 vs 0.702), while DF improved to 0.786 and VASC to 0.875. The epoch 6 dip in val balanced accuracy (0.614) reflects the backbone unfreezing disturbing the head's calibration transiently before joint fine-tuning stabilised.
 
----
+### Run 5: Run 4 configuration extended to 25 epochs
 
-### Run 5: Run 4 Configuration Extended to 25 Epochs
+Run 4's validation loss was still declining at epoch 20 with no sign of convergence. Extending to 25 epochs with the same configuration directly tests whether the capacity ceiling had been reached.
 
-**Motivation:** Run 4's val loss was still declining at epoch 20 with no sign
-of convergence. Extending to 25 epochs with the same configuration directly
-tests whether the capacity ceiling had been reached.
+<details>
+<summary>Per-epoch log</summary>
 
 | Epoch | Train Loss | Val Loss | Val Acc | Val Bal Acc |
 |-------|-----------|---------|---------|------------|
@@ -548,7 +437,9 @@ tests whether the capacity ceiling had been reached.
 | 22 | 0.3061 | 0.6570 | 0.7835 | **0.7457** |
 | 25 | 0.2702 | 0.6507 | 0.7885 | 0.7390 |
 
-**Per-class recall at best checkpoint (epoch 22):**
+</details>
+
+Per-class recall at best checkpoint (epoch 22):
 
 | Class | Recall | N val |
 |-------|--------|-------|
@@ -563,34 +454,18 @@ tests whether the capacity ceiling had been reached.
 
 ![Training curves Run 5](outputs/task3/training_curves_task3.png)
 
-**Outcome:** Best balanced accuracy 0.7457, the highest B0 result across all
-runs. BKL recall recovered to 0.766 (vs 0.633 in Run 4 and 0.702 in Run 2),
-the strongest BKL result across all B0 runs. MEL recall held at 0.624. The
-train/val loss gap at epoch 25 (0.27 vs 0.65) is substantially healthier than
-Runs 1-3, where the gap exceeded 10:1 by epoch 20. Val loss continued declining
-through epoch 25 (0.651), suggesting the model had not fully converged within
-the training budget.
+The best balanced accuracy, 0.7457, is the highest B0 result of all runs. BKL recall recovered to 0.766 (vs 0.633 in Run 4 and 0.702 in Run 2), the strongest BKL result across all B0 runs. MEL recall held at 0.624. The train/val loss gap at epoch 25 (0.27 vs 0.65) is substantially healthier than Runs 1-3, where the gap exceeded 10:1 by epoch 20. Val loss continued declining through epoch 25 (0.651), suggesting the model had not fully converged within the training budget.
 
-Note: the epoch 1 train loss of 4.36 (vs 1.10 in Run 4) reflects a fresh model
-initialisation. The head-only phase (epochs 1-5) starts from random weights
-with lr_head=1e-3 and weighted cross-entropy with weights up to 13x, producing
-higher initial loss than Runs 2-3 where the full network trained from epoch 1.
+The epoch 1 train loss of 4.36 (vs 1.10 in Run 4) reflects a fresh model initialisation. The head-only phase (epochs 1-5) starts from random weights with lr_head=1e-3 and weighted cross-entropy with weights up to 13x, producing higher initial loss than Runs 2-3 where the full network trained from epoch 1.
 
----
+### Run 6: focal loss experiment (gamma=2.0)
 
-### Run 6: Focal Loss Experiment (gamma=2.0)
+Run 6 tests whether focal loss (Lin et al., ICCV 2017, arXiv:1708.02002) improves on weighted cross-entropy. The hypothesis was that it would not, because the dominant failure mode across Runs 1-5 was overfitting rather than hard-example difficulty. Focal loss addresses the latter by down-weighting easy examples via (1-p_t)^gamma; this reduces the effective gradient signal and may further destabilise training on a dataset of this size.
 
-**Motivation:** Test whether focal loss (Lin et al., ICCV 2017, arXiv:1708.02002)
-improves over weighted cross-entropy. The hypothesis was that it would not,
-because the dominant failure mode across Runs 1-5 was overfitting rather than
-hard-example difficulty. Focal loss addresses the latter by down-weighting easy
-examples via (1-p_t)^gamma; this reduces the effective gradient signal and may
-further destabilise training on a dataset of this size.
+The loss becomes alpha-balanced focal loss with gamma=2.0 (Lin et al. default). Alpha set to the same inverse class frequency weights used for weighted CE: alpha_c = total / (num_classes * count_c). All other configuration identical to Run 5.
 
-**Changes from Run 5:** Loss function replaced with alpha-balanced focal loss,
-gamma=2.0 (Lin et al. default). Alpha set to the same inverse class frequency
-weights used for weighted CE: alpha_c = total / (num_classes * count_c). All
-other configuration identical to Run 5.
+<details>
+<summary>Per-epoch log</summary>
 
 | Epoch | Train Focal Loss | Val Focal Loss | Val Acc | Val Bal Acc |
 |-------|-----------------|---------------|---------|------------|
@@ -603,7 +478,9 @@ other configuration identical to Run 5.
 | 20 | 0.2556 | 0.5934 | 0.7464 | **0.7376** |
 | 25 | 0.1874 | 0.6069 | 0.7679 | 0.7195 |
 
-**Per-class recall at best checkpoint (epoch 20):**
+</details>
+
+Per-class recall at best checkpoint (epoch 20):
 
 | Class | Recall | N val |
 |-------|--------|-------|
@@ -618,25 +495,16 @@ other configuration identical to Run 5.
 
 ![CE vs Focal training curves](outputs/task3/focal_vs_ce_curves.png)
 
-**Outcome:** Best balanced accuracy 0.7376, 0.81pp below Run 5 (0.7457). The
-focal loss and CE val balanced accuracy curves are nearly indistinguishable
-from epoch 12 onward. MEL recall (0.592) is marginally below Run 5 (0.624).
-The hypothesis is confirmed: focal loss provides no measurable benefit when
-overfitting is the dominant failure mode.
+The best balanced accuracy, 0.7376, is 0.81pp below Run 5 (0.7457). The focal loss and CE val balanced accuracy curves are nearly indistinguishable from epoch 12 onward. MEL recall (0.592) is marginally below Run 5 (0.624). This confirms the hypothesis that focal loss gives no measurable benefit when overfitting is the dominant failure mode.
 
----
+### Run 7: EfficientNet-B3 backbone
 
-### Run 7: EfficientNet-B3 Backbone
+Run 7 tests whether a larger backbone narrows the gap to the challenge winner. EfficientNet-B3 has approximately 10.7M trainable parameters versus B0's 4.0M, a 2.7x increase. drop_rate=0.4 was set explicitly to match Run 5's regularisation intent; timm's B3 default is 0.3. img_size was kept at 224 to isolate the backbone as the sole variable.
 
-**Motivation:** Test whether a larger backbone narrows the gap to the challenge
-winner. EfficientNet-B3 has approximately 10.7M trainable parameters versus
-B0's 4.0M, a 2.7x increase. drop_rate=0.4 was set explicitly to match Run 5's
-regularisation intent; timm's B3 default is 0.3. img_size was kept at 224 to
-isolate the backbone as the sole variable.
+The backbone becomes EfficientNet-B3 (`timm.create_model("efficientnet_b3", pretrained=True, drop_rate=0.4)`). All other configuration identical to Run 5.
 
-**Changes from Run 5:** Backbone replaced with EfficientNet-B3
-(`timm.create_model("efficientnet_b3", pretrained=True, drop_rate=0.4)`).
-All other configuration identical to Run 5.
+<details>
+<summary>Per-epoch log</summary>
 
 | Epoch | Train Loss | Val Loss | Val Acc | Val Bal Acc |
 |-------|-----------|---------|---------|------------|
@@ -649,7 +517,9 @@ All other configuration identical to Run 5.
 | 20 | 0.2634 | 0.7261 | 0.7739 | 0.7242 |
 | 25 | 0.1923 | 0.6928 | 0.8120 | 0.7230 |
 
-**Per-class recall at best checkpoint (epoch 10):**
+</details>
+
+Per-class recall at best checkpoint (epoch 10):
 
 | Class | Recall | N val |
 |-------|--------|-------|
@@ -664,36 +534,17 @@ All other configuration identical to Run 5.
 
 ![B0 vs B3 training curves](outputs/task3/b0_vs_b3_curves.png)
 
-**Outcome:** Best balanced accuracy 0.7498, the strongest single-model result
-across all seven runs. B3 converged faster than B0 (epoch 10 vs epoch 22) and
-showed stronger performance on AKIEC (0.790), DF (0.821), and VASC (0.938).
-However, MEL recall collapsed to 0.505 -- the worst MEL result across all runs
--- and the per-class F1 analysis (section below) shows B3 achieves higher
-recall at the cost of lower precision on most classes, indicating the larger
-model pushes predictions toward minority classes more aggressively than the
-decision boundary supports. B3 is also 2.6x slower than B0 on CPU
-(78.6 ms vs 29.7 ms per image), making the 0.41pp balanced accuracy gain a
-poor trade-off for deployment.
+The best balanced accuracy, 0.7498, is the strongest single-model result of all seven runs. B3 converged faster than B0 (epoch 10 vs epoch 22) and showed stronger performance on AKIEC (0.790), DF (0.821), and VASC (0.938). However, MEL recall collapsed to 0.505, the worst MEL result across all runs, and the per-class F1 analysis (section below) shows B3 achieves higher recall at the cost of lower precision on most classes, indicating the larger model pushes predictions toward minority classes more aggressively than the decision boundary supports. B3 is also 2.6x slower than B0 on CPU (78.6 ms vs 29.7 ms per image), making the 0.41pp balanced accuracy gain a poor trade-off for deployment.
 
----
+### Extended evaluation with confusion matrix and per-class metrics
 
-### Extended Evaluation: Confusion Matrix and Per-Class Metrics
-
-Row-normalised confusion matrix for Run 5 (EfficientNet-B0, weighted CE),
-the primary model. Each cell expresses the fraction of true-class samples
-predicted as each column class; diagonal entries are per-class recall.
+Row-normalised confusion matrix for Run 5 (EfficientNet-B0, weighted CE), the primary model. Each cell expresses the fraction of true-class samples predicted as each column class; diagonal entries are per-class recall.
 
 ![Confusion matrix Run 5](outputs/task3/confusion_matrix_run5.png)
 
-**Confusion matrix analysis (Run 5).** MEL is the hardest class: 0.60 recall
-with 0.19 of true MEL samples predicted as NV, and 0.12 predicted as AKIEC.
-BKL shows a similar leakage pattern, with 0.13 misclassified as MEL and 0.09
-as NV. Both failure modes reflect the visual similarity between pigmented lesion
-classes and the 6:1 NV/MEL class imbalance. DF and VASC are the most reliably
-separated classes (0.86 and 0.84 recall respectively), consistent with their
-distinct clinical appearance.
+In Run 5, MEL is the hardest class, with 0.60 recall with 0.19 of true MEL samples predicted as NV, and 0.12 predicted as AKIEC. BKL shows a similar leakage pattern, with 0.13 misclassified as MEL and 0.09 as NV. Both failure modes reflect the visual similarity between pigmented lesion classes and the 6:1 NV/MEL class imbalance. DF and VASC are the most reliably separated classes (0.86 and 0.84 recall respectively), consistent with their distinct clinical appearance.
 
-**Per-class precision, recall, and F1 across Runs 5, 6, and 7:**
+Per-class precision, recall and F1 for Runs 5, 6 and 7 are below.
 
 | Class | R5 Prec | R5 Rec | R5 F1 | R6 Prec | R6 Rec | R6 F1 | R7 Prec | R7 Rec | R7 F1 |
 |-------|---------|--------|-------|---------|--------|-------|---------|--------|-------|
@@ -705,21 +556,16 @@ distinct clinical appearance.
 | nv    | 0.9451 | 0.8242 | 0.8805 | 0.9629 | 0.7756 | 0.8592 | 0.9583 | 0.7726 | 0.8555 |
 | vasc  | 0.7714 | 0.8438 | 0.8060 | 0.8333 | 0.7812 | 0.8065 | 0.5455 | 0.9375 | 0.6897 |
 
-MEL F1 is the lowest or second-lowest class across all three runs. B3 improves
-DF and AKIEC recall relative to B0 but reduces BKL F1 from 0.681 to 0.578 and
-MEL F1 from 0.492 to 0.460, reflecting the trade-off between minority and
-majority class boundaries discussed above.
+MEL F1 is the lowest or second-lowest class across all three runs. B3 improves DF and AKIEC recall relative to B0 but reduces BKL F1 from 0.681 to 0.578 and MEL F1 from 0.492 to 0.460, reflecting the trade-off between minority and majority class boundaries discussed above.
 
-**Inference time and model size (CPU, batch_size=1):**
+Inference time and model size, measured on a CPU at `batch_size=1`, are below.
 
 | Model | Params | ms/image (CPU) |
 |-------|--------|---------------|
 | EfficientNet-B0 (Runs 5, 6) | 4,016,515 | 29.7 |
 | EfficientNet-B3 (Run 7) | 10,706,991 | 78.6 |
 
----
-
-### Comparison to Challenge Baseline
+### Comparison to the challenge baseline
 
 | Method | Balanced Accuracy |
 |--------|-----------------|
@@ -728,88 +574,29 @@ majority class boundaries discussed above.
 | This work -- Run 5 (B0, best balanced result) | 0.7457 |
 | Gap to winner (B3) | -0.135 |
 
----
+### Analysis and conclusions
 
-### Analysis and Conclusions
+Augmentation and training schedule are jointly limiting. The 5.8pp gain from Run 1 to Run 2 came from regularisation alone. The further gains through Runs 4-5 came from stronger augmentation, progressive unfreezing, and cosine LR, but required 25 epochs to realise, because the cosine schedule provides a smooth decay that avoids the StepLR cliff that caused Run 2 to peak at epoch 6 and degrade thereafter.
 
-**Augmentation and training schedule are jointly limiting.** The 5.8pp gain
-from Run 1 to Run 2 came from regularisation alone. The further gains through
-Runs 4-5 came from stronger augmentation, progressive unfreezing, and cosine
-LR -- but required 25 epochs to realise, because the cosine schedule provides
-a smooth decay that avoids the StepLR cliff that caused Run 2 to peak at epoch
-6 and degrade thereafter.
+MEL recall is the persistent bottleneck. Across all seven runs, MEL recall ranged from 0.477 to 0.624 for B0 models and collapsed to 0.505 for B3. MEL and NV are visually the most similar classes in HAM10000, both present as pigmented lesions, and the 6:1 NV/MEL sample ratio means the decision boundary is learned primarily from NV features. Weighted loss equalises the expected gradient contribution per class but does not improve the quality of MEL-discriminative features learned by the backbone. Contrastive pre-training specifically on MEL/NV pairs, or a dedicated MEL/NV binary head, would target this failure mode more directly.
 
-**MEL recall is the persistent bottleneck.** Across all seven runs, MEL recall
-ranged from 0.477 to 0.624 for B0 models and collapsed to 0.505 for B3. MEL
-and NV are visually the most similar classes in HAM10000 -- both present as
-pigmented lesions -- and the 6:1 NV/MEL sample ratio means the decision
-boundary is learned primarily from NV features. Weighted loss equalises the
-expected gradient contribution per class but does not improve the quality of
-MEL-discriminative features learned by the backbone. Contrastive pre-training
-specifically on MEL/NV pairs, or a dedicated MEL/NV binary head, would target
-this failure mode more directly.
+BKL recall is sensitive to augmentation. BKL improved from 0.633 (Run 4, 20 epochs) to 0.766 (Run 5, 25 epochs), the largest single-class gain across any run transition. BKL (benign keratosis) includes solar lentigo and seborrheic keratosis, which vary substantially in appearance across acquisition devices and patient demographics. The rotation and RandomResizedCrop augmentations address this variability more directly than the original flip-only pipeline.
 
-**BKL recall is sensitive to augmentation.** BKL improved from 0.633 (Run 4,
-20 epochs) to 0.766 (Run 5, 25 epochs) -- the largest single-class gain across
-any run transition. BKL (benign keratosis) includes solar lentigo and seborrheic
-keratosis, which vary substantially in appearance across acquisition devices and
-patient demographics. The rotation and RandomResizedCrop augmentations address
-this variability more directly than the original flip-only pipeline.
+Result variance remains meaningful. Run 2 (0.7441) and Run 5 (0.7457) differ by only 0.2pp despite substantially different training configurations, while Runs 2 and 3 on identical configurations differ by 2.1pp. The dominant source of variance is the stochastic lesion-level data split and weight initialisation, not the training configuration. K-fold cross-validation at the lesion level would be required for a reliable comparison between configurations.
 
-**Result variance remains meaningful.** Run 2 (0.7441) and Run 5 (0.7457)
-differ by only 0.2pp despite substantially different training configurations,
-while Runs 2 and 3 on identical configurations differ by 2.1pp. The dominant
-source of variance is the stochastic lesion-level data split and weight
-initialisation, not the training configuration. K-fold cross-validation at the
-lesion level would be required for a reliable comparison between configurations.
+Focal loss provides no benefit on this dataset. Run 6 (focal, gamma=2.0) achieved 0.7376 vs Run 5's 0.7457 on weighted CE, a 0.81pp decline. The val balanced accuracy curves are nearly indistinguishable from epoch 12 onward, confirming that the performance ceiling is set by overfitting and class similarity rather than hard-example difficulty.
 
-**Focal loss provides no benefit on this dataset.** Run 6 (focal, gamma=2.0)
-achieved 0.7376 vs Run 5's 0.7457 on weighted CE -- a 0.81pp decline. The val
-balanced accuracy curves are nearly indistinguishable from epoch 12 onward,
-confirming that the performance ceiling is set by overfitting and class
-similarity rather than hard-example difficulty.
+Backbone scale yields marginal gains at significant cost. B3 (Run 7) achieved 0.7498, the best single-model result, but at 2.7x more parameters and 2.6x higher CPU inference latency than B0. MEL recall, the clinically most important metric, was worst across all runs at 0.505. The gain is not justified for deployment at 224px without test-time augmentation or ensembling.
 
-**Backbone scale yields marginal gains at significant cost.** B3 (Run 7)
-achieved 0.7498, the best single-model result, but at 2.7x more parameters
-and 2.6x higher CPU inference latency than B0. MEL recall, the clinically
-most important metric, was worst across all runs at 0.505. The gain is not
-justified for deployment at 224px without test-time augmentation or ensembling.
+The effective capacity ceiling for a single EfficientNet model on HAM10000 at 224px is approximately 0.744-0.750 balanced accuracy. Across B0 and B3 backbones, weighted CE and focal loss, and 20-25 training epochs, all results fall within this band. The gap to the challenge winner (0.885) is primarily explained by ensemble size and backbone scale: winning submissions used ensembles of EfficientNet-B4/B5 with extensive test-time augmentation, not a single model at 224px.
 
-**The effective capacity ceiling for a single EfficientNet model on HAM10000
-at 224px is approximately 0.744-0.750 balanced accuracy.** Across B0 and B3
-backbones, weighted CE and focal loss, and 20-25 training epochs, all results
-fall within this band. The gap to the challenge winner (0.885) is primarily
-explained by ensemble size and backbone scale: winning submissions used
-ensembles of EfficientNet-B4/B5 with extensive test-time augmentation, not a
-single model at 224px.
-
-
----
-
-## End-to-End Pipeline Evaluation
+## End-to-end pipeline evaluation
 
 ### Setup
 
-The segmentation model from Task 1 and the classification model from Task 3
-were composed into a single inference pipeline. For each input image, Mask
-R-CNN localises the lesion and produces a binary mask; the predicted bounding
-box is used to crop the lesion region; EfficientNet-B0 classifies the crop
-into one of the 7 HAM10000 disease categories. The implementation is in
-`instance_segmentation/isic_pipeline.py` and the evaluation notebook is at
-`instance_segmentation/notebooks/01_isic_pipeline.ipynb`.
+The segmentation model from Task 1 and the classification model from Task 3 were composed into a single inference pipeline. For each input image, Mask R-CNN localises the lesion and produces a binary mask; the predicted bounding box is used to crop the lesion region; EfficientNet-B0 classifies the crop into one of the 7 HAM10000 disease categories. The implementation is in `instance_segmentation/isic_pipeline.py` and the evaluation notebook is at `instance_segmentation/notebooks/01_isic_pipeline.ipynb`.
 
-**Dataset note:** The ISIC 2018 Task 1 segmentation dataset
-(`tschandl/isic2018-challenge-task1-data-segmentation`) and HAM10000
-(`kmader/skin-cancer-mnist-ham10000`) use entirely disjoint ISIC image ID
-ranges -- Task 1 spans `ISIC_0000025` to approximately `ISIC_0024305` while
-HAM10000 begins at `ISIC_0024306`. Joint evaluation with both ground-truth
-segmentation masks and ground-truth class labels is therefore not possible
-with the available data. The pipeline was evaluated on 50 HAM10000 validation
-images drawn from the same lesion-level stratified split used in Task 3.
-Segmentation quality is assessed qualitatively; classification quality is
-assessed quantitatively against HAM10000 ground-truth labels.
-
----
+The ISIC 2018 Task 1 segmentation dataset (`tschandl/isic2018-challenge-task1-data-segmentation`) and HAM10000 (`kmader/skin-cancer-mnist-ham10000`) use entirely disjoint ISIC image ID ranges, Task 1 spans `ISIC_0000025` to approximately `ISIC_0024305` while HAM10000 begins at `ISIC_0024306`. Joint evaluation with both ground-truth segmentation masks and ground-truth class labels is therefore not possible with the available data. The pipeline was evaluated on 50 HAM10000 validation images drawn from the same lesion-level stratified split used in Task 3. Segmentation quality is assessed qualitatively; classification quality is assessed quantitatively against HAM10000 ground-truth labels.
 
 ### Results
 
@@ -825,67 +612,28 @@ assessed quantitatively against HAM10000 ground-truth labels.
 
 ![Pipeline outputs](outputs/pipeline/pipeline_outputs.png)
 
----
+### Qualitative analysis
 
-### Qualitative Analysis
+The visualisation shows four representative pipeline outputs. Each row displays the input image, the Mask R-CNN mask overlay, the lesion crop passed to EfficientNet-B0, and the predicted class probability distribution. Green titles indicate correct predictions; red titles indicate misclassifications.
 
-The visualisation shows four representative pipeline outputs. Each row
-displays the input image, the Mask R-CNN mask overlay, the lesion crop passed
-to EfficientNet-B0, and the predicted class probability distribution. Green
-titles indicate correct predictions; red titles indicate misclassifications.
-
-All four detections achieved confidence scores of 0.88 or above, and the mask
-boundaries are visually reasonable across all four cases. The two
-misclassifications (rows 2 and 3) involve classes that are consistently
-difficult in the standalone Task 3 evaluation: BKL and BCC, both of which
-show substantial confusion with MEL and AKIEC in the confusion matrix.
-
----
+All four detections achieved confidence scores of 0.88 or above, and the mask boundaries are visually reasonable across all four cases. The two misclassifications (rows 2 and 3) involve classes that are consistently difficult in the standalone Task 3 evaluation: BKL and BCC, both of which show substantial confusion with MEL and AKIEC in the confusion matrix.
 
 ### Analysis
 
-**The 22pp gap between pipeline and standalone classification accuracy is
-expected and structural.** EfficientNet-B0 was trained on full images resized
-to 224 x 224 pixels. In the pipeline it receives a tightly cropped region
-whose spatial extent is determined by the Mask R-CNN bounding box, which
-varies in size and aspect ratio across images. This changes the spatial
-context available to the classifier -- background skin texture, lesion
-boundary characteristics, and acquisition device artefacts that appear in the
-full image are partially or fully absent from the crop. The classifier was not
-trained to be robust to this distribution shift, which accounts for the
-majority of the performance gap.
+The 22pp gap between pipeline and standalone classification accuracy is expected and structural. EfficientNet-B0 was trained on full images resized to 224 x 224 pixels. In the pipeline it receives a tightly cropped region whose spatial extent is determined by the Mask R-CNN bounding box, which varies in size and aspect ratio across images. This changes the spatial context available to the classifier, background skin texture, lesion boundary characteristics, and acquisition device artefacts that appear in the full image are partially or fully absent from the crop. The classifier was not trained to be robust to this distribution shift, which accounts for the majority of the performance gap.
 
-**The 0.0% detection failure rate indicates that Mask R-CNN generalises well
-to HAM10000 images despite being trained exclusively on Task 1 images.** The
-two datasets use different dermoscopy acquisition protocols and image
-characteristics, making this a mild form of domain transfer. The absence of
-detection failures suggests the COCO-pretrained ResNet-50-FPN backbone
-provides sufficient general-purpose feature extraction for lesion localisation
-across both distributions.
+The 0.0% detection failure rate indicates that Mask R-CNN generalises well to HAM10000 images despite being trained exclusively on Task 1 images. The two datasets use different dermoscopy acquisition protocols and image characteristics, making this a mild form of domain transfer. The absence of detection failures suggests the COCO-pretrained ResNet-50-FPN backbone provides sufficient general-purpose feature extraction for lesion localisation across both distributions.
 
-**The 70% full pipeline success rate on 50 images provides a useful lower
-bound on end-to-end performance.** It reflects the combined error of both
-models and the distribution shift introduced by crop-based classification.
-Closing the gap would require either fine-tuning EfficientNet-B0 on cropped
-inputs or training the classifier jointly with the segmentation model so that
-the crop distribution is seen during training.
----
-
+The 70% full pipeline success rate on 50 images provides a useful lower bound on end-to-end performance. It reflects the combined error of both models and the distribution shift introduced by crop-based classification. Closing the gap would require either fine-tuning EfficientNet-B0 on cropped inputs or training the classifier jointly with the segmentation model so that the crop distribution is seen during training.
 
 ## References
 
-Codella, N. et al. Skin Lesion Analysis Toward Melanoma Detection 2018:
-A Challenge Hosted by the International Skin Imaging Collaboration (ISIC).
-arXiv:1902.03368, 2019.
+Codella, N. et al. Skin Lesion Analysis Toward Melanoma Detection 2018: A Challenge Hosted by the International Skin Imaging Collaboration (ISIC). arXiv:1902.03368, 2019.
 
-Tschandl, P., Rosendahl, C., and Kittler, H. The HAM10000 Dataset, a Large
-Collection of Multi-Source Dermatoscopic Images of Common Pigmented Skin
-Lesions. Scientific Data, 2018.
+Tschandl, P., Rosendahl, C., and Kittler, H. The HAM10000 Dataset, a Large Collection of Multi-Source Dermatoscopic Images of Common Pigmented Skin Lesions. Scientific Data, 2018.
 
 He, K. et al. Mask R-CNN. ICCV 2017. arXiv:1703.06870.
 
-Tan, M. and Le, Q. EfficientNet: Rethinking Model Scaling for Convolutional
-Neural Networks. ICML 2019. arXiv:1905.11946.
+Tan, M. and Le, Q. EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks. ICML 2019. arXiv:1905.11946.
 
-Lin, T.-Y. et al. Focal Loss for Dense Object Detection. ICCV 2017.
-arXiv:1708.02002.
+Lin, T.-Y. et al. Focal Loss for Dense Object Detection. ICCV 2017. arXiv:1708.02002.

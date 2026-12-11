@@ -35,6 +35,7 @@ The gap between training and test accuracy at the final epoch is 6.0 points. Tes
 An implementation of [Deep Residual Learning for Image Recognition](https://arxiv.org/abs/1512.03385) (He et al., 2016). No `torchvision.models` code is used.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"lineColor": "#94a3b8", "fontSize": "14px", "primaryTextColor": "#1f2937", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart LR
     IN["Input<br/>32×32×3"] --> S["Conv 3×3, stride 1<br/>no MaxPool"]
     S --> L1["BasicBlock ×2<br/>64 channels"]
@@ -44,6 +45,14 @@ flowchart LR
     L4 --> P["GlobalAvgPool"]
     P --> FC["FC(512→10)"]
     FC --> OUT["Output"]
+    classDef io fill:#eef2ff,stroke:#a5b4fc,stroke-width:1px,color:#1f2937
+    classDef conv fill:#ecfdf5,stroke:#6ee7b7,stroke-width:1px,color:#1f2937
+    classDef pool fill:#f5f3ff,stroke:#c4b5fd,stroke-width:1px,color:#1f2937
+    classDef head fill:#fdf2f8,stroke:#f9a8d4,stroke-width:1px,color:#1f2937
+    class IN,OUT io
+    class S,L1,L2,L3,L4 conv
+    class P pool
+    class FC head
 ```
 
 > [!NOTE]
@@ -65,12 +74,21 @@ Even when `∂F/∂x` is close to zero, the second term carries the gradient thr
 A two-convolution network for MNIST with about 100K parameters, built to match the NumPy CNN layer for layer.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"lineColor": "#94a3b8", "fontSize": "14px", "primaryTextColor": "#1f2937", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart LR
     IN["Input<br/>28×28×1"] --> C1["Conv2d(1→8, 3×3)<br/>ReLU<br/>MaxPool(2×2)"]
     C1 --> C2["Conv2d(8→16, 3×3)<br/>ReLU<br/>MaxPool(2×2)"]
     C2 --> F["Flatten"]
     F --> D["Linear(784→128)<br/>ReLU<br/>Linear(128→10)"]
     D --> OUT["Output"]
+    classDef io fill:#eef2ff,stroke:#a5b4fc,stroke-width:1px,color:#1f2937
+    classDef conv fill:#ecfdf5,stroke:#6ee7b7,stroke-width:1px,color:#1f2937
+    classDef pool fill:#f5f3ff,stroke:#c4b5fd,stroke-width:1px,color:#1f2937
+    classDef head fill:#fdf2f8,stroke:#f9a8d4,stroke-width:1px,color:#1f2937
+    class IN,OUT io
+    class C1,C2 conv
+    class F pool
+    class D head
 ```
 
 `compare_implementations.py` trains this network and the NumPy network on the same data and prints the differences in accuracy and loss.

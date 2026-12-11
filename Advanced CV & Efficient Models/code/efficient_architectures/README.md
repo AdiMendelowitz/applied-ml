@@ -32,6 +32,7 @@ of block repetitions per stage, and input resolution change.
 The fundamental building block is MBConv (Mobile Inverted Bottleneck):
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"lineColor": "#94a3b8", "fontSize": "14px", "primaryTextColor": "#1f2937", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart TD
     IN["Input"] --> E["1x1 pointwise conv<br/>expand channels by expand_ratio, omitted when ratio=1"]
     E --> N1["BN + SiLU"]
@@ -42,6 +43,16 @@ flowchart TD
     P --> N3["BN"]
     N3 --> ADD(("+"))
     IN -. "residual, only when stride=1 and in_channels == out_channels" .-> ADD
+    classDef io fill:#eef2ff,stroke:#a5b4fc,stroke-width:1px,color:#1f2937
+    classDef conv fill:#ecfdf5,stroke:#6ee7b7,stroke-width:1px,color:#1f2937
+    classDef norm fill:#fff7ed,stroke:#fdba74,stroke-width:1px,color:#1f2937
+    classDef pool fill:#f5f3ff,stroke:#c4b5fd,stroke-width:1px,color:#1f2937
+    classDef add fill:#f8fafc,stroke:#cbd5e1,stroke-width:1px,color:#1f2937
+    class IN io
+    class E,D,P conv
+    class N1,N2,N3 norm
+    class SE pool
+    class ADD add
 ```
 
 Squeeze-Excitation applies a channel-wise attention gate: global average pool to a scalar
@@ -84,6 +95,7 @@ lower inference complexity.
 **ConvNeXt block:**
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"lineColor": "#94a3b8", "fontSize": "14px", "primaryTextColor": "#1f2937", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart TD
     IN["Input<br/>C channels, H x W"] --> DW["7x7 depthwise conv<br/>groups=C"]
     DW --> LN["LayerNorm2d<br/>channel-wise, NCHW format"]
@@ -93,6 +105,16 @@ flowchart TD
     PW2 --> LS["Multiply by layer_scale<br/>per-channel learnable scalar, init=1e-6"]
     LS -- "stochastic depth on the block output" --> ADD(("+"))
     IN -. "residual" .-> ADD
+    classDef io fill:#eef2ff,stroke:#a5b4fc,stroke-width:1px,color:#1f2937
+    classDef conv fill:#ecfdf5,stroke:#6ee7b7,stroke-width:1px,color:#1f2937
+    classDef norm fill:#fff7ed,stroke:#fdba74,stroke-width:1px,color:#1f2937
+    classDef pool fill:#f5f3ff,stroke:#c4b5fd,stroke-width:1px,color:#1f2937
+    classDef add fill:#f8fafc,stroke:#cbd5e1,stroke-width:1px,color:#1f2937
+    class IN io
+    class DW,PW1,PW2 conv
+    class LN,G norm
+    class LS pool
+    class ADD add
 ```
 
 Key differences from ResNet:

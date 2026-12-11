@@ -102,6 +102,7 @@ All figures are test-set metrics at seed 42 under the recorded training budgets.
 An end-to-end skin-lesion pipeline chains localisation and classification:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"lineColor": "#94a3b8", "fontSize": "14px", "primaryTextColor": "#1f2937", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart TD
     accTitle: Skin lesion inference pipeline
     accDescr: Mask R-CNN predicts a lesion bounding box. The image is cropped to that box and classified by EfficientNet-B0.
@@ -110,6 +111,12 @@ flowchart TD
     C --> D["Crop lesion region"]
     D --> E["EfficientNet-B0"]
     E --> F["Disease-class prediction"]
+    classDef io fill:#eef2ff,stroke:#a5b4fc,stroke-width:1px,color:#1f2937
+    classDef pool fill:#f5f3ff,stroke:#c4b5fd,stroke-width:1px,color:#1f2937
+    classDef head fill:#fdf2f8,stroke:#f9a8d4,stroke-width:1px,color:#1f2937
+    class A,F io
+    class B,E head
+    class C,D pool
 ```
 
 The classifier is trained on full resized images, while the composed pipeline passes it cropped regions.

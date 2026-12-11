@@ -1,4 +1,4 @@
-# Anomaly Detection on ETTh1 -- PatchTST Reconstruction Errors
+# Anomaly detection on ETTh1 from PatchTST reconstruction errors
 
 ## Method
 
@@ -84,16 +84,16 @@ relative to the normal region.
 ### Contextual anomalies
 
 Both precision and recall are near zero, indicating that the model does not detect the zeroed
-windows reliably. The mechanistic explanation is that zeroing values to 0.0 in the normalized
-space produces values close to the data mean, since z-score normalization centers the training
+windows reliably. The mechanistic explanation is that zeroing values to 0.0 in the normalised
+space produces values close to the data mean, since z-score normalisation centres the training
 distribution at approximately zero. A window of zeros is therefore not a strong perturbation
 from the model's perspective -- the forecasting model can predict near-zero values from context
 and the reconstruction error does not spike above the threshold.
 
 This is a meaningful finding: the choice of anomaly injection strategy matters as much as the
 detection method. Contextual anomalies that are indistinguishable from the normal distribution
-in normalized space cannot be detected by reconstruction error thresholding regardless of model
-quality. An alternative injection strategy -- such as zeroing in the original (unnormalized)
+in normalised space cannot be detected by reconstruction error thresholding regardless of model
+quality. An alternative injection strategy -- such as zeroing in the original (unnormalised)
 scale, or replacing the window with a sustained offset beyond the normal range -- would produce
 a more informative evaluation.
 
@@ -104,7 +104,7 @@ or drops) and gradual degradation (sustained deviation from expected operating c
 Point anomalies in this experiment approximate the first type, where reconstruction-error
 detection performs well at the cost of false positives. The contextual anomaly result
 highlights that the effectiveness of this approach depends critically on how anomalies manifest
-relative to the normalized training distribution, which varies by sensor type and fault mode.
+relative to the normalised training distribution, which varies by sensor type and fault mode.
 
 ---
 

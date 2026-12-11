@@ -1,4 +1,4 @@
-# YOLOv8n PCB Defect Detection
+# YOLOv8n PCB defect detection
 
 **Model:** YOLOv8n (Ultralytics 8.4.33)
 **Task:** 6-class industrial defect detection on PCB images
@@ -59,7 +59,7 @@ names:
 | Epochs | 50 |
 | Image size | 640 |
 | Batch size | 16 |
-| Optimizer | SGD (lr0=0.01, lrf=0.01) |
+| Optimiser | SGD (lr0=0.01, lrf=0.01) |
 | Augmentation | Default YOLOv8 (mosaic, fliplr=0.5, HSV jitter, erasing=0.4) |
 | AMP | True |
 | Seed | 42 |
@@ -108,7 +108,7 @@ loss curves track closely throughout. Validation loss continues to decrease at
 epoch 50, suggesting additional epochs would yield marginal further gains.
 mAP@0.5 reaches approximately 0.95 by epoch 5 and plateaus near 0.99 around
 epoch 15; mAP@0.5:0.95 continues improving through epoch 50, indicating that
-tight box localization is still being refined at run end.
+tight box localisation is still being refined at run end.
 
 ---
 
@@ -121,7 +121,7 @@ tight box localization is still being refined at run end.
 <img src="plots/confusion_matrix_normalized.png" width="600"/>
 
 The diagonal is near-perfect. The only meaningful off-diagonal signal is in the
-background column of the normalized matrix: the model fires false positive
+background column of the normalised matrix: the model fires false positive
 detections on unannotated background regions at rates of 21% (mouse_bite) and
 23% (spur). The remaining classes show lower false positive rates against
 background (8-18%). Cross-class confusion between defect types is negligible,
@@ -159,21 +159,21 @@ for deployment is 0.487.
 <img src="plots/inference_samples.jpg" width="900"/>
 
 Test set predictions at confidence threshold 0.25. The model correctly
-localizes defects across all represented classes (open_circuit, mouse_bite,
+localises defects across all represented classes (open_circuit, mouse_bite,
 missing_hole, spurious_copper, short). Multiple instances of the same defect
 type within a single image are detected independently, as visible in the
 open_circuit and spurious_copper examples.
 
 ---
 
-## Notes on Results Quality
+## Notes on results quality
 
 The strong mAP@0.5 (0.99) reflects characteristics specific to this dataset:
 images are 600px crops at controlled, consistent lighting; defect types are
 visually distinctive from one another; and the class distribution is balanced.
 The gap between mAP@0.5 (0.99) and mAP@0.5:0.95 (0.60) is the more diagnostic
 figure. It indicates that while the model reliably detects defects, tight box
-localization at IoU thresholds above 0.5 is harder, which is expected for small
+localisation at IoU thresholds above 0.5 is harder, which is expected for small
 (~5% image width), irregular defect shapes. The false positive rate against
 background (8-23% depending on class) is worth monitoring if this model is
 applied to full-board images where the background region is much larger relative

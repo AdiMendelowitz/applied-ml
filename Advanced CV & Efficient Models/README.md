@@ -1,91 +1,53 @@
 # Advanced CV and efficient models
 
-From-scratch PyTorch implementations of efficient neural network architectures and model
-compression techniques, benchmarked on CIFAR-10 image classification. All compression
-experiments use a ResNet-18 baseline (93.43% top-1, 11.17M parameters) trained from
-scratch in the `computer-vision-foundations` module.
+PyTorch implementations of efficient architectures and model compression, written from scratch and benchmarked on CIFAR-10. Every compression experiment starts from the ResNet-18 trained in `computer-vision-foundations` (93.43% top-1, 11.17M parameters).
 
-## Contents
+| Area | Directory | What it covers |
+|:--|:--|:--|
+| Efficient architectures | [`code/efficient_architectures/`](code/efficient_architectures/) | EfficientNet, ConvNeXt, receptive fields |
+| Compression | [`code/compression/`](code/compression/) | Distillation, PTQ, pruning, latency |
+| Detection | [`code/detection/`](code/detection/) | YOLOv8n on PCB defects, NumPy metrics |
+| Segmentation | [`code/segmentation/`](code/segmentation/) | U-Net, combined BCE and Dice loss |
 
-| Area | Directory | Description |
-|---|---|---|
-| Efficient Architectures | `code/efficient_architectures/` | EfficientNet, ConvNeXt, receptive field analysis |
-| Model Compression | `code/compression/` | Distillation, PTQ, pruning, inference benchmarking |
-| Object Detection | `code/detection/` | YOLOv8n PCB defect detection, NumPy metrics |
-| Semantic Segmentation | `code/segmentation/` | U-Net from scratch, combined BCE+Dice loss |
+Set up the environment from the repository root as the [main README](../README.md) describes. Every script finds its data under `<repo_root>/data/` through `Path(__file__).resolve().parents[N] / "data"`, so no path needs configuring.
 
----
+## Results at a glance
 
-## Installation
+| Module | Model | Result |
+|:--|:--|--:|
+| Architectures | ConvNeXt-Tiny, linear probe | 95.08% |
+| Architectures | EfficientNet-B0, linear probe | 90.06% |
+| Architectures | ResNet-18, linear probe | 83.83% |
+| Architectures | ViT-Tiny, linear probe | 80.72% |
+| Compression | Static INT8 PTQ | 93.44% |
+| Compression | 40% L1 pruning | 93.27% |
+| Compression | SmallCNN, distilled | 78.34% |
+| Detection | YOLOv8n, mAP@0.5 | 0.9896 |
+| Segmentation | U-Net, validation Dice (Carvana) | ≈ 0.99 |
 
-```bash
-# From the repository root
-source .venv/Scripts/activate
-pip install torch torchvision timm scikit-learn ultralytics
-```
-
-All scripts resolve data to `<repo_root>/data/` automatically via
-`Path(__file__).resolve().parents[N] / "data"`. No manual path configuration is needed.
-
----
-
-## Results summary
-
-All benchmark numbers are in `experiments/results.md`. The table below collects the
-primary result from each module.
-
-| Module | Model | Task | Primary Metric | Value |
-|---|---|---|---|---|
-| Efficient Architectures | ConvNeXt-Tiny | Linear probe, CIFAR-10 | Top-1 (%) | 95.08 |
-| Efficient Architectures | EfficientNet-B0 | Linear probe, CIFAR-10 | Top-1 (%) | 90.06 |
-| Efficient Architectures | ResNet-18 | Linear probe, CIFAR-10 | Top-1 (%) | 83.83 |
-| Efficient Architectures | ViT-Tiny | Linear probe, CIFAR-10 | Top-1 (%) | 80.72 |
-| Compression | Static INT8 PTQ | CIFAR-10 classification | Top-1 (%) | 93.44 |
-| Compression | Pruning 40% L1 | CIFAR-10 classification | Top-1 (%) | 93.27 |
-| Compression | SmallCNN distilled | CIFAR-10 classification | Top-1 (%) | 78.34 |
-| Detection | YOLOv8n | PCB defect detection | mAP@0.5 | 0.9896 |
-| Segmentation | U-Net | Carvana car masking | Validation Dice | approximately 0.99 |
-
----
+The full benchmark numbers are in [`experiments/results.md`](experiments/results.md).
 
 ## Efficient architectures
 
-From-scratch implementations of two modern convolutional architectures, benchmarked via a
-frozen linear probe on CIFAR-10. See `code/efficient_architectures/README.md` for full
-implementation details and receptive field analysis.
+EfficientNet (Tan and Le, ICML 2019) stacks Mobile Inverted Bottleneck blocks with Squeeze-Excitation attention and scales width, depth and resolution together from one coefficient. The B0, B1 and B4 variants are in [`efficientnet.py`](code/efficient_architectures/efficientnet.py).
 
-**EfficientNet** (Tan and Le, ICML 2019) builds on the Mobile Inverted Bottleneck (MBConv)
-with Squeeze-Excitation channel attention and compounds width, depth, and resolution scaling
-from a single coefficient. Implemented variants: B0, B1, B4. Source:
-`code/efficient_architectures/efficientnet.py`.
+ConvNeXt (Liu et al., CVPR 2022) modernises a ResNet recipe with 7x7 depthwise convolutions in place of 3x3, Layer Normalisation in place of BatchNorm and GELU in place of ReLU, and it adds inverted-bottleneck MLP blocks and a learnable layer scale. The Tiny, Small and Base variants are in [`convnext.py`](code/efficient_architectures/convnext.py).
 
-**ConvNeXt** (Liu et al., CVPR 2022) modernizes a ResNet training recipe by replacing 3x3
-convolutions with 7x7 depthwise convolutions, BatchNorm with Layer Normalisation, ReLU with
-GELU, and adding inverted-bottleneck MLP blocks and learnable layer scale. Implemented
-variants: Tiny, Small, Base. Source: `code/efficient_architectures/convnext.py`.
+### Linear probe benchmark
 
-### Architecture benchmark
+Each ImageNet-pretrained backbone (from timm) is frozen, its L2-normalised features feed a logistic regression (C=0.316), and inference time is the single-image CPU median over 200 runs.
 
-Linear probe evaluation over frozen ImageNet pretrained backbones (via timm). Features were
-L2-normalised and passed to a logistic regression classifier (C=0.316). Inference times are
-single-image CPU medians over 200 runs.
+| Architecture | Top-1 | Params | Top-1 per M params |
+|:--|--:|--:|--:|
+| ConvNeXt-Tiny | 95.08% | 27.8M | 3.42 |
+| EfficientNet-B0 | 90.06% | 4.0M | 22.52 |
+| ResNet-18 | 83.83% | 11.2M | 7.49 |
+| ViT-Tiny | 80.72% | 5.5M | 14.68 |
 
-| Architecture | Top-1 (%) | Parameters (M) | Accuracy / Param (%/M) |
-|---|---|---|---|
-| ConvNeXt-Tiny | 95.08 | 27.8 | 3.42 |
-| EfficientNet-B0 | 90.06 | 4.0 | 22.52 |
-| ResNet-18 | 83.83 | 11.2 | 7.49 |
-| ViT-Tiny | 80.72 | 5.5 | 14.68 |
+EfficientNet-B0 gives the most accuracy per parameter (counting backbone parameters with `num_classes=0`), which fits the compound scaling hypothesis, while ConvNeXt-Tiny leads on absolute accuracy. ViT-Tiny scores lowest because a frozen linear probe at this scale widens the gap between transformer and ConvNet features, and self-attention cannot make full use of its long-range capacity. The benchmark script is [`benchmark_architecture.py`](experiments/benchmark_architecture.py).
 
-EfficientNet-B0 achieves the best accuracy-per-parameter ratio at 22.52 %/M (backbone parameters, num_classes=0), consistent with
-the compound scaling hypothesis. ConvNeXt-Tiny leads in absolute accuracy. ViT-Tiny's lower
-score reflects its data hunger: the frozen linear probe setting amplifies the gap between
-transformer and ConvNet representations at this scale, where self-attention cannot fully
-use its long-range modelling capacity.
-
-Script: `experiments/benchmark_architecture.py`.
-
-### Inference example
+<details>
+<summary>Inference example</summary>
 
 ```python
 # code/efficient_architectures/convnext.py
@@ -100,30 +62,25 @@ with torch.no_grad():
 pred = logits.argmax(dim=1)
 ```
 
----
+</details>
 
 ## Model compression
 
-Three compression techniques applied to the same ResNet-18 checkpoint. Latency is
-single-sample CPU inference, median of 100 runs. See `code/compression/README.md` for
-full experimental details.
+All three techniques start from the same ResNet-18 checkpoint. Latency is the single-sample CPU median over 100 runs, and the [compression README](code/compression/README.md) has the full set-up.
 
-| Method | Params (M) | Size (MB) | Latency (ms) | Top-1 (%) |
-|---|---|---|---|---|
-| ResNet-18 (FP32 baseline) | 11.17 | 42.70 | 9.47 | 93.43 |
-| + Static INT8 (PTQ) | 11.17 | 10.80 | 6.21 | 93.44 |
-| + Dynamic INT8 | 11.17 | 42.69 | 18.80 | 93.44 |
-| + Pruning 40% L1 unstructured | 11.17 | 42.70 | 9.47 | 93.27 |
-| SmallCNN distilled (T=4, a=0.3) | 0.17 | 0.65 | 0.86 | 78.34 |
-| SmallCNN CE baseline | 0.17 | 0.65 | 0.84 | 78.27 |
+| Method | Params | Size | Latency | Top-1 |
+|:--|--:|--:|--:|--:|
+| ResNet-18, FP32 baseline | 11.17M | 42.70 MB | 9.47 ms | 93.43% |
+| Static INT8 (PTQ) | 11.17M | 10.80 MB | 6.21 ms | 93.44% |
+| Dynamic INT8 | 11.17M | 42.69 MB | 18.80 ms | 93.44% |
+| 40% L1 unstructured pruning | 11.17M | 42.70 MB | 9.47 ms | 93.27% |
+| SmallCNN, distilled (T=4, a=0.3) | 0.17M | 0.65 MB | 0.86 ms | 78.34% |
+| SmallCNN, CE baseline | 0.17M | 0.65 MB | 0.84 ms | 78.27% |
 
-Static INT8 PTQ achieves 3.95x size reduction and 1.52x speedup with no accuracy degradation.
-Knowledge distillation achieves 65.6x parameter reduction and 14.7x speedup at a 15.09pp
-accuracy cost versus the teacher. L1 unstructured pruning at 40% sparsity degrades accuracy
-by 0.16pp after fine-tuning but produces no CPU speedup because standard dense kernels
-process zeroed weights identically to non-zeros.
+Static INT8 quantisation shrinks the model 3.95x and runs 1.52x faster with no loss of accuracy. Distillation cuts parameters 65.6x and latency 14.7x at a cost of 15.09 points against the teacher. Pruning 40% of weights costs 0.16 points after fine-tuning and gives no CPU speedup, because dense kernels process zeroed weights exactly like any others.
 
-### Inference example
+<details>
+<summary>Inference example</summary>
 
 ```python
 # code/compression/distillation.py
@@ -142,35 +99,23 @@ with torch.no_grad():
 pred = logits.argmax(dim=1)
 ```
 
----
+</details>
 
 ## Object detection
 
-YOLOv8n fine-tuned for 6-class PCB defect detection. A from-scratch NumPy implementation of
-detection metrics (IoU, NMS, 11-point AP, mAP) is provided separately from the Ultralytics
-training pipeline. Source: `code/detection/metrics.py`.
+YOLOv8n is fine-tuned on 8,001 PCB images in six defect classes (mouse_bite, spur, missing_hole, short, open_circuit, spurious_copper), split 80/10/10 with seed 42. The detection metrics (IoU, NMS, 11-point AP, mAP) are reimplemented in NumPy in [`metrics.py`](code/detection/metrics.py), separately from the Ultralytics pipeline.
 
-**Dataset:** 8,001 matched image-label pairs (6 classes: mouse_bite, spur, missing_hole,
-short, open_circuit, spurious_copper), split 80/10/10 with seed 42.
-
-**Results (test set, 801 images, 1,621 instances):**
-
-| Metric | Value |
-|---|---|
+| Test set, 801 images, 1,621 instances | |
+|:--|--:|
 | mAP@0.5 | 0.9896 |
 | mAP@0.5:0.95 | 0.6025 |
 | Precision | 0.9769 |
 | Recall | 0.9837 |
 
-Model: 3.0M parameters, 8.1 GFLOPs, 6.0MB. Inference speed: 3.9ms per image on Tesla T4.
-Training notebook: `code/detection/yolov8_pcb_kaggle.ipynb`. Full error analysis including
-per-class AP, confusion matrix, and PR curves: [code/detection/yolov8_pcb.md](code/detection/yolov8_pcb.md).
+The model has 3.0M parameters, 8.1 GFLOPs and 6.0 MB on disk, and it runs at 3.9 ms per image on a Tesla T4. The 0.39 gap between the two mAP figures comes from tight box localisation on small defects, which span roughly 3-7% of the image width, and most errors are false positives on background texture with little confusion between classes. The [error analysis](code/detection/yolov8_pcb.md) has per-class AP, the confusion matrix and PR curves, and training runs in [`yolov8_pcb_kaggle.ipynb`](code/detection/yolov8_pcb_kaggle.ipynb).
 
-The 0.39 gap between mAP@0.5 and mAP@0.5:0.95 reflects the difficulty of tight box
-localization for small defects (roughly 3-7% of image width). The primary failure mode is
-false positives on background texture, not cross-class confusion.
-
-### Inference example
+<details>
+<summary>Inference example</summary>
 
 ```python
 # code/detection/
@@ -182,29 +127,21 @@ for r in results:
     print(r.boxes.xyxy, r.boxes.cls, r.boxes.conf)
 ```
 
----
+</details>
 
 ## Semantic segmentation
 
-U-Net (Ronneberger et al., MICCAI 2015) implemented from scratch as a symmetric
-encoder-decoder with skip connections via feature map concatenation. Channel progression:
-1 (or 3) -> 64 -> 128 -> 256 -> 512 -> 1024 through the encoder, then mirrored back to the
-output class count in the decoder. All convolutions use padding=1, so the output mask has
-the same spatial dimensions as the input image. Training uses a combined loss weighted by
-alpha=0.3 (BCE) and 0.7 (Dice), applied as `alpha * BCE + (1 - alpha) * Dice`. Source:
-`code/segmentation/unet.py`, `code/segmentation/segmentation_loss.py`.
+U-Net (Ronneberger et al., MICCAI 2015) is a symmetric encoder-decoder joined by concatenated skip connections. The encoder widens from 1 or 3 input channels through 64, 128, 256 and 512 to 1024, and the decoder mirrors it back down to the class count. Every convolution uses `padding=1`, so the mask keeps the input's spatial size. Training minimises `alpha * BCE + (1 - alpha) * Dice` with `alpha=0.3`. The code is in [`unet.py`](code/segmentation/unet.py) and [`segmentation_loss.py`](code/segmentation/segmentation_loss.py).
 
 ### Carvana image masking (Kaggle, 2017)
 
-Binary segmentation of car silhouettes from RGB images at 512x512 resolution.
+Car silhouettes are segmented from 512x512 RGB images in the Carvana Image Masking Challenge data, with a 90/10 train and validation split at seed 42. Validation Dice reaches about 0.99 by epoch 20, read from the [training curves](code/segmentation/outputs/training_curves.png), since the log holds only notebook conversion output. Dice climbs from 0.70 at epoch 1 to 0.95 by epoch 5 and sits near 0.99 from epoch 10, and the training and validation losses stay close throughout with no sign of overfitting. Training runs in [`train_unet_carvana.ipynb`](code/segmentation/train_unet_carvana.ipynb), and the checkpoint is `code/segmentation/outputs/checkpoints/best_unet_carvana.pth`.
 
-**Dataset:** Carvana Image Masking Challenge competition dataset. 90/10 random
-train/validation split (seed 42).
-
-**Training configuration:**
+<details>
+<summary>Training configuration</summary>
 
 | Parameter | Value |
-|---|---|
+|:--|:--|
 | Input size | 512 x 512, RGB |
 | Batch size | 8 |
 | Epochs | 20 |
@@ -216,29 +153,17 @@ train/validation split (seed 42).
 | Hardware | Kaggle T4 |
 | Seed | 42 |
 
-**Result:** Validation Dice approximately 0.99 at epoch 20, as read from the training
-curves plot (`code/segmentation/outputs/training_curves.png`). The exact final scalar is
-not available in the log file, which contains only notebook conversion output. The Dice
-curve rises steeply from 0.70 at epoch 1 to 0.95 by epoch 5, then continues to plateau
-near 0.99 from epoch 10 onward. Train and validation combined losses converge closely
-throughout, with no sign of overfitting at epoch 20.
-
-Notebook: `code/segmentation/train_unet_carvana.ipynb`. Checkpoint:
-`code/segmentation/outputs/checkpoints/best_unet_carvana.pth`.
+</details>
 
 ### LGG MRI brain tumour segmentation
 
-Binary segmentation of lower-grade glioma tumour regions from greyscale MRI slices.
+Lower-grade glioma regions are segmented from greyscale MRI slices in the LGG MRI Segmentation data (Buda et al., Computers in Biology and Medicine, 2019). Each patient has a directory (TCGA_* prefix) of paired `<slice>.tif` and `<slice>_mask.tif` files, and the split is by patient (`val_fraction=0.1`) so that no anatomy leaks between training and validation. A trained checkpoint exists at `code/segmentation/checkpoints/best_unet_lgg.pth`, but its final validation Dice and loss cannot be recovered without loading it. The training script is [`train_unet.py`](code/segmentation/train_unet.py).
 
-**Dataset:** LGG MRI Segmentation (Buda et al., Computers in Biology and Medicine, 2019).
-Folder layout: one directory per patient (TCGA_* prefix), each containing paired
-`<slice>.tif` and `<slice>_mask.tif` files. Split is patient-level (val_fraction=0.1)
-to prevent anatomy leakage between train and validation sets.
-
-**Training configuration:**
+<details>
+<summary>Training configuration</summary>
 
 | Parameter | Value |
-|---|---|
+|:--|:--|
 | Input size | 256 x 256, greyscale |
 | Batch size | 4 |
 | Epochs | 20 |
@@ -249,11 +174,10 @@ to prevent anatomy leakage between train and validation sets.
 | Gradient clipping | max_norm=1.0 |
 | Seed | 42 |
 
-A trained checkpoint exists at `code/segmentation/checkpoints/best_unet_lgg.pth`, but
-the exact final validation Dice and loss are not recoverable from files on disk without
-loading the checkpoint. Script: `code/segmentation/train_unet.py`.
+</details>
 
-### Inference example
+<details>
+<summary>Inference example</summary>
 
 ```python
 # code/segmentation/unet.py
@@ -271,9 +195,30 @@ with torch.no_grad():
     mask = torch.sigmoid(model(x)) > 0.5   # shape: (1, 1, 512, 512)
 ```
 
----
+</details>
 
-## Code structure
+## Reproducing the results
+
+Run these from the repository root. The environment needs Python 3.12, PyTorch, timm, scikit-learn and ultralytics.
+
+```bash
+# Architecture linear probe benchmark
+python "Advanced CV & Efficient Models/experiments/benchmark_architecture.py"
+
+# Post-training quantisation
+python "Advanced CV & Efficient Models/code/compression/quantization.py"
+
+# Inference benchmark, teacher against student
+python "Advanced CV & Efficient Models/code/compression/inference_benchmark.py"
+
+# LGG segmentation training
+python "Advanced CV & Efficient Models/code/segmentation/train_unet.py"
+```
+
+Distillation (about 25 minutes) and unstructured pruning run best on a Kaggle T4. Run `code/compression/distillation-kaggle.ipynb` or `code/compression/pruning_kaggle.ipynb` there with the `resnet_input` dataset attached.
+
+<details>
+<summary>Code structure</summary>
 
 ```
 Advanced CV & Efficient Models/
@@ -301,48 +246,14 @@ Advanced CV & Efficient Models/
     `-- benchmark_architecture.py        # Linear probe benchmark via timm
 ```
 
----
-
-## Reproducing results
-
-All scripts resolve data to `<repo_root>/data/` via
-`Path(__file__).resolve().parents[N] / "data"`. Run from the repo root.
-
-```bash
-# Architecture linear probe benchmark (requires timm, scikit-learn)
-python "Advanced CV & Efficient Models/experiments/benchmark_architecture.py"
-
-# Post-training quantization
-python "Advanced CV & Efficient Models/code/compression/quantization.py"
-
-# Inference benchmark: teacher vs student
-python "Advanced CV & Efficient Models/code/compression/inference_benchmark.py"
-
-# LGG segmentation training
-python "Advanced CV & Efficient Models/code/segmentation/train_unet.py"
-
-# Knowledge distillation (Kaggle T4 recommended, ~25 min)
-# Run code/compression/distillation-kaggle.ipynb on Kaggle with resnet_input dataset attached.
-
-# Unstructured pruning (Kaggle T4 recommended)
-# Run code/compression/pruning_kaggle.ipynb on Kaggle with resnet_input dataset attached.
-```
-
-Environment: Python 3.12, PyTorch, timm, scikit-learn, ultralytics.
-
----
+</details>
 
 ## References
 
-- Hinton, G., Vinyals, O., and Dean, J. (2015). Distilling the Knowledge in a Neural
-  Network. arXiv:1503.02531.
-- Han, S., Pool, J., Tran, J., and Dally, W. (2015). Learning both Weights and Connections
-  for Efficient Neural Networks. NeurIPS 2015.
-- Jacob, B. et al. (2018). Quantization and Training of Neural Networks for Efficient
-  Integer-Arithmetic-Only Inference. CVPR 2018.
+- Hinton, G., Vinyals, O., and Dean, J. (2015). Distilling the Knowledge in a Neural Network. arXiv:1503.02531.
+- Han, S., Pool, J., Tran, J., and Dally, W. (2015). Learning both Weights and Connections for Efficient Neural Networks. NeurIPS 2015.
+- Jacob, B. et al. (2018). Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference. CVPR 2018.
 - Nagel, M. et al. (2021). A White Paper on Neural Network Quantization. arXiv:2106.08295.
-- Tan, M. and Le, Q. V. (2019). EfficientNet: Rethinking Model Scaling for Convolutional
-  Neural Networks. ICML 2019.
+- Tan, M. and Le, Q. V. (2019). EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks. ICML 2019.
 - Liu, Z. et al. (2022). A ConvNet for the 2020s. CVPR 2022.
-- Ronneberger, O., Fischer, P., and Brox, T. (2015). U-Net: Convolutional Networks for
-  Biomedical Image Segmentation. MICCAI 2015.
+- Ronneberger, O., Fischer, P., and Brox, T. (2015). U-Net: Convolutional Networks for Biomedical Image Segmentation. MICCAI 2015.
