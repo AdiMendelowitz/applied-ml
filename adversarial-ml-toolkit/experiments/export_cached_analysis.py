@@ -6,9 +6,8 @@ epsilon sweep, the full C&W distortion spread, and the class distribution of adv
 predictions. The naturally trained model's attacked rows live in
 experiments/results/robustness_table.csv and are out of scope here.
 
-The default run writes nothing. It recomputes every row, compares against the committed
-CSV, names which population the committed norm columns were averaged over, and reports
-any cache file that no row consumes.
+The default run writes nothing. It recomputes every row, compares every column against
+the committed CSV, and reports any cache file that no row consumes.
 
 This module expects to live in the toolkit's experiments/ directory. Run from the
 toolkit root:
@@ -352,7 +351,7 @@ def build_class_distribution(pgd20_x10: Measurement, subset_clean: Measurement) 
     counts = np.bincount(pgd20_x10.preds[broken], minlength=len(CIFAR10_CLASSES))
     return [
         {"class_index": index, "class_name": name, "count": int(count), "share": float(count) / total}
-        for index, (name, count) in enumerate(zip(CIFAR10_CLASSES, counts))
+        for index, (name, count) in enumerate(zip(CIFAR10_CLASSES, counts, strict=True))
     ]
 
 
@@ -369,92 +368,62 @@ def report_unused_caches() -> int:
     return len(unused)
 
 
-def _report_norm_convention(key: tuple[str, str, str], column: str, committed: float, over_all: float,
-                            over_success: str) -> bool:
-    """Name which population the committed norm matches. Returns True on a mismatch."""
-    matches_all = abs(committed - over_all) <= COMPARE_TOLERANCE
-    matches_success = over_success != "" and abs(committed - float(over_success)) <= COMPARE_TOLERANCE
-    if matches_all and matches_success:
-        verdict = "indistinguishable"
-    elif matches_all:
-        verdict = "all samples"
-    elif matches_success:
-        verdict = "successful attacks only"
-    else:
-        verdict = "NEITHER"
-    print(f"{key} {column}: {verdict} (committed={committed} all={over_all!r} success={over_success or 'n/a'})")
-    return verdict == "NEITHER"
+def _row_key(row: dict[str, str]) -> tuple[str, str, str, str, str]:
+    return row["model"], row["scope"], row["attack"], row["eps"], row["restarts"]
+
+
+def _cells_differ(old_text: str, new_text: str) -> bool:
+    """Numeric cells match within COMPARE_TOLERANCE, all other cells match exactly."""
+    if old_text == new_text:
+        return False
+    try:
+        return abs(float(old_text) - float(new_text)) > COMPARE_TOLERANCE
+    except ValueError:
+        return True
 
 
 def compare_with_committed(rows: list[Row]) -> int:
-    """Report every difference against the committed CSV. Returns the mismatch count.
-
-    The committed file has no model or eps column, so only defended rows at a blank or
-    training-budget epsilon have a counterpart. A key collision among those is a bug
-    rather than a tie to break by ordering.
-    """
+    """Report every difference against the committed CSV. Returns the mismatch count."""
+    header = tuple(f.name for f in fields(Row))
     with ANALYSIS_CSV.open(newline="", encoding="utf-8") as handle:
-        existing = list(csv.DictReader(handle))
+        reader = csv.DictReader(handle)
+        if tuple(reader.fieldnames or ()) != header:
+            print(f"SCHEMA differs from the Row dataclass: {reader.fieldnames}")
+            return 1
+        existing = list(reader)
 
-    comparable: dict[tuple[str, str, str], Row] = {}
+    recomputed: dict[tuple[str, str, str, str, str], dict[str, str]] = {}
     for row in rows:
-        if row.model != "pgd_at" or row.eps not in ("", _fmt(TRAIN_EPS)):
-            continue
-        key = (row.scope, row.attack, row.restarts)
-        if key in comparable:
-            raise ValueError(f"ambiguous comparison key {key}; the committed schema cannot distinguish these rows")
-        comparable[key] = row
+        cells = {name: "" if value is None else str(value) for name, value in asdict(row).items()}
+        key = _row_key(cells)
+        if key in recomputed:
+            raise ValueError(f"two recomputed rows share the key {key}")
+        recomputed[key] = cells
 
     mismatches = 0
-    seen: set[tuple[str, str, str]] = set()
-
+    seen: set[tuple[str, str, str, str, str]] = set()
     for old in existing:
-        key = (old["scope"], old["attack"], old["restarts"])
+        key = _row_key(old)
         if key in seen:
             print(f"DUPLICATE in committed CSV: {key}")
+            mismatches += 1
             continue
         seen.add(key)
 
-        new = comparable.get(key)
+        new = recomputed.get(key)
         if new is None:
             print(f"DROPPED (no cache backs it): {key}")
             mismatches += 1
             continue
 
-        for column, value in (
-            ("accuracy", new.accuracy),
-            ("ci_low", new.ci_low),
-            ("ci_high", new.ci_high),
-            ("success_rate", new.success_rate),
-        ):
-            old_text, new_text = old[column], str(value)
-            if not old_text and not new_text:
-                continue
-            if not old_text or not new_text:
-                print(f"{key} {column}: committed={old_text!r} recomputed={new_text!r}")
-                mismatches += 1
-                continue
-            delta = abs(float(old_text) - float(new_text))
-            if delta > COMPARE_TOLERANCE:
-                print(f"{key} {column}: committed={old_text} recomputed={new_text} delta={delta:.3e}")
+        for column in header:
+            if _cells_differ(old[column], new[column]):
+                print(f"{key} {column}: committed={old[column]!r} recomputed={new[column]!r}")
                 mismatches += 1
 
-        for column, over_all, over_success in (
-            ("mean_linf", new.mean_linf_all, new.mean_linf_success),
-            ("mean_l2", new.mean_l2_all, new.mean_l2_success),
-        ):
-            if not old[column] or float(old[column]) == 0.0:
-                continue
-            if _report_norm_convention(key, column, float(old[column]), over_all, over_success):
-                mismatches += 1
-
-    for key in comparable:
-        if key not in seen:
-            print(f"NEW: {key}")
-
-    not_comparable = len(rows) - len(comparable)
-    if not_comparable:
-        print(f"note: {not_comparable} recomputed rows have no counterpart in the committed schema")
+    for key in recomputed.keys() - seen:
+        print(f"NEW: {key}")
+        mismatches += 1
 
     return mismatches
 
